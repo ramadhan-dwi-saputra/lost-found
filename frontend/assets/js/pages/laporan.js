@@ -49,6 +49,6 @@
   form.addEventListener('submit', (e) => { e.preventDefault(); reload(); });
   ['q', 'lokasi'].forEach((k) => form.elements[k].addEventListener('input', reloadLater));
   ['id_kategori', 'tanggal'].forEach((k) => form.elements[k].addEventListener('change', reload));
-  LF.$('#reset').addEventListener('click', () => { form.reset(); jenis = ''; reload(); });
+  LF.$('#btn-reset').addEventListener('click', () => { form.reset(); jenis = ''; reload(); });
   load();
 })();
