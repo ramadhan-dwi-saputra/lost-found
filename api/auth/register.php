@@ -58,7 +58,17 @@ $ins = $pdo->prepare(
     "INSERT INTO `user` (nama, npm, email, password, role, status_akun)
      VALUES (?, ?, ?, ?, 'mahasiswa', 'aktif')"
 );
-$ins->execute([$nama, $npm, $email, $hash]);
+try {
+    $ins->execute([$nama, $npm, $email, $hash]);
+} catch (PDOException $e) {
+    if ($e->getCode() === '23000') {
+        $field = str_contains($e->getMessage(), 'uq_user_email') ? 'email' : 'npm';
+        json_error(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', [
+            $field => $field === 'email' ? 'Email sudah terdaftar.' : 'NPM sudah terdaftar.',
+        ]);
+    }
+    throw $e;
+}
 
 json_ok(
     ['id_user' => (int) $pdo->lastInsertId()],

@@ -1,9 +1,19 @@
-# Lost & Found — Frontend (Fase 1)
+# Lost & Found — Fase 1
+
+## Persyaratan
+- **PHP >= 8.1** (kode backend memakai return type `never`, versi lebih lama akan gagal dengan syntax error).
+- **MySQL** atau **MariaDB**.
+- **Apache** dengan dukungan `.htaccess` aktif (`AllowOverride All` agar proteksi folder `uploads/` berjalan).
 
 ## Menjalankan
-1. **Tanpa backend (mock):** buka `frontend/index.html` langsung di browser (atau pakai Live Server). `USE_MOCK = true` di `frontend/assets/js/config.js`.
+1. **Dengan backend (XAMPP / Apache + MySQL):**
+   - Taruh folder project di web root (misal `htdocs/lostfound/`).
+   - Salin `api/_lib/config.example.php` menjadi `api/_lib/config.php`, lalu sesuaikan kredensial database jika berbeda dari default (`127.0.0.1:3306`, database `lostfound`, user `root`, password kosong).
+   - Import `database/schema.sql` ke MySQL/MariaDB.
+   - Pastikan `USE_MOCK` bernilai `false` di `frontend/assets/js/config.js`.
+   - Buka `http://localhost/lostfound/frontend/`.
+2. **Tanpa backend (mock):** set `USE_MOCK = true` di `frontend/assets/js/config.js`, lalu buka `frontend/index.html` langsung di browser (atau pakai Live Server).
    Akun uji: `adhan@mail.com` / `password123` · NPM `50423001` · admin `admin@lostfound.test` / `admin12345`.
-2. **Dengan backend:** taruh folder `frontend/`, `api/`, `uploads/` di `htdocs/lostfound/`, set `USE_MOCK = false`, buka `http://localhost/lostfound/frontend/`.
 
 ## Struktur
 - `KESEPAKATAN-FE-BE.md` — kontrak API (baca dulu, kirim ke tim backend)
