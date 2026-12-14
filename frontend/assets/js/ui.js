@@ -1,0 +1,167 @@
+/* Helper UI bersama: builder DOM aman, navbar, kartu laporan, validasi, toast. */
+(function () {
+  const LF = (window.LF = window.LF || {});
+  const cfg = window.APP_CONFIG;
+  const $ = (sel, root = document) => root.querySelector(sel);
+
+  /* Builder DOM — teks selalu lewat textContent/TextNode, jadi aman dari XSS. */
+  function el(tag, attrs, ...kids) {
+    const n = document.createElement(tag);
+    Object.entries(attrs || {}).forEach(([k, v]) => {
+      if (v == null || v === false) return;
+      if (k === 'class') n.className = v;
+      else if (k === 'text') n.textContent = v;
+      else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+      else n.setAttribute(k, v === true ? '' : v);
+    });
+    kids.flat().forEach((c) => { if (c != null && c !== false) n.append(c.nodeType ? c : document.createTextNode(String(c))); });
+    return n;
+  }
+  function svg(markup) { const s = document.createElement('span'); s.innerHTML = markup; return s.firstElementChild; } // hanya konstanta di bawah
+  const ICON_CAMERA = '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#0a0a0a" stroke-width="1.6" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+  const ICON_LOCK = '<svg width="24" height="24" viewBox="0 0 24 24" fill="#0f766e" aria-hidden="true"><path d="M6 10V8a6 6 0 1 1 12 0v2h1v11H5V10zm2 0h8V8a4 4 0 1 0-8 0z"/></svg>';
+
+  const STATUS_LABEL = { aktif: 'Aktif', tersedia: 'Tersedia', dalam_proses_klaim: 'Dalam Proses Klaim', dikembalikan: 'Dikembalikan', ditemukan: 'Ditemukan', ditutup: 'Ditutup' };
+  const JENIS_LABEL = { hilang: 'Hilang', temuan: 'Temuan' };
+
+  function formatTanggal(v) {
+    if (!v) return '';
+    const d = new Date(String(v).slice(0, 10) + 'T00:00:00');
+    return isNaN(d) ? '' : d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  }
+  const fotoSrc = (item) => (item.foto_url ? cfg.ASSET_BASE + item.foto_url : null);
+  const statusBadge = (s, big) => el('span', { class: 'badge' + (s === 'dalam_proses_klaim' ? ' badge-warn' : s === 'ditutup' ? ' badge-muted' : '') + (big ? ' badge-lg' : ''), text: STATUS_LABEL[s] || s });
+  const jenisBadge = (j, big) => el('span', { class: 'badge' + (big ? ' badge-lg' : ''), text: JENIS_LABEL[j] || j });
+
+  function media(item) {
+    const src = fotoSrc(item);
+    return src ? el('img', { src, alt: 'Foto ' + item.nama_barang, loading: 'lazy' })
+      : el('div', {}, svg(ICON_CAMERA), el('div', { text: 'Foto Barang' }));
+  }
+  function laporanCard(item) {
+    return el('a', { class: 'card', href: 'detail.html?id=' + encodeURIComponent(item.id_laporan) },
+      el('div', { class: 'card-media' }, media(item)),
+      el('div', { class: 'card-body' },
+        el('div', { class: 'badges' }, jenisBadge(item.jenis_laporan), statusBadge(item.status)),
+        el('h3', { text: item.nama_barang }),
+        el('p', { class: 'card-meta', text: item.lokasi + ' · ' + formatTanggal(item.tanggal_kejadian) })));
+  }
+
+  /* State grid */
+  const renderSkeleton = (host, n) => host.replaceChildren(...Array.from({ length: n || 4 }, () => el('div', { class: 'skeleton' })));
+  const renderState = (host, title, text, retry) => host.replaceChildren(
+    el('div', { class: 'state', role: 'status' }, el('strong', { text: title }), text, retry ? el('div', {}, el('br'), el('button', { class: 'btn', type: 'button', onclick: retry, text: 'Coba lagi' })) : null));
+
+  /* Navigasi & sesi */
+  const safeNext = (v) => (/^[a-z0-9-]+\.html(\?[A-Za-z0-9_=&%.-]*)?$/i.test(v || '') ? v : null);
+  const hereUrl = () => location.pathname.split('/').pop() + location.search;
+  const goLogin = () => { location.href = 'login.html?next=' + encodeURIComponent(hereUrl()); };
+
+  function renderHeader(user) {
+    const host = $('#site-header'); if (!host) return;
+    const page = location.pathname.split('/').pop();
+    const jenis = new URLSearchParams(location.search).get('jenis');
+    const cur = (j) => (page === 'laporan.html' && jenis === j ? 'page' : null);
+    host.className = 'site-header';
+    host.replaceChildren(
+      el('a', { class: 'brand', href: 'index.html' }, el('span', { class: 'brand-dot', 'aria-hidden': 'true' }), 'Lost & Found'),
+      el('button', { class: 'nav-toggle', type: 'button', 'aria-label': 'Buka menu', 'aria-expanded': 'false', text: '☰',
+        onclick(e) { const open = host.classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', open); } }),
+      el('nav', { class: 'nav-links', 'aria-label': 'Navigasi utama' },
+        el('a', { href: 'laporan.html?jenis=hilang', 'aria-current': cur('hilang'), text: 'Barang Hilang' }),
+        el('a', { href: 'laporan.html?jenis=temuan', 'aria-current': cur('temuan'), text: 'Barang Temuan' })),
+      el('div', { class: 'nav-actions' }, ...(user ? [
+        el('span', { class: 'nav-user', text: user.nama }),
+        el('button', { class: 'btn', type: 'button', text: 'Keluar', async onclick() {
+          try { await LF.api.post('auth/logout.php'); } catch (e) { /* tetap keluar di sisi FE */ }
+          LF.resetUser(); location.href = 'index.html';
+        } }),
+      ] : [el('a', { class: 'btn', href: 'login.html' + (page === 'login.html' ? '' : '?next=' + encodeURIComponent(hereUrl())), text: 'Login' })])));
+  }
+
+  /* Toast */
+  function toast(msg, type) {
+    let box = $('#toasts');
+    if (!box) { box = el('div', { id: 'toasts', 'aria-live': 'polite' }); document.body.append(box); }
+    const t = el('div', { class: 'toast' + (type ? ' toast-' + type : ''), text: msg });
+    box.append(t); setTimeout(() => t.remove(), 4500);
+  }
+
+  /* Form helpers */
+  function clearErrors(form) {
+    form.querySelectorAll('.field-error').forEach((p) => { p.textContent = ''; });
+    form.querySelectorAll('[aria-invalid]').forEach((i) => { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); });
+    const fe = form.querySelector('.form-error'); if (fe) { fe.hidden = true; fe.textContent = ''; }
+  }
+  function showErrors(form, errors, fallback) {
+    let unplaced = false;
+    Object.entries(errors || {}).forEach(([name, msg]) => {
+      const input = form.elements[name];
+      const slot = input && input.closest && input.closest('.field') && input.closest('.field').querySelector('.field-error');
+      if (!slot) { unplaced = true; return; }
+      slot.textContent = msg; slot.id = slot.id || 'err-' + name;
+      (input.length ? input[0] : input).setAttribute('aria-invalid', 'true');
+      (input.length ? input[0] : input).setAttribute('aria-describedby', slot.id);
+    });
+    const fe = form.querySelector('.form-error');
+    if (fe && (fallback || unplaced)) { fe.textContent = fallback || 'Periksa kembali isian Anda.'; fe.hidden = false; }
+    const first = form.querySelector('[aria-invalid="true"]'); if (first) first.focus();
+  }
+  /* rules: { nama: { label, required, min, max, pattern, patternMsg, file: { required, types, maxMB } } } */
+  function validate(form, rules) {
+    const errors = {};
+    Object.entries(rules).forEach(([name, r]) => {
+      const input = form.elements[name]; if (!input) return;
+      if (r.file) {
+        const f = input.files && input.files[0];
+        if (!f) { if (r.file.required) errors[name] = r.label + ' wajib diunggah.'; return; }
+        if (!cfg.ALLOWED_IMAGE.includes(f.type)) errors[name] = 'Format harus JPG, PNG, atau WebP.';
+        else if (f.size > cfg.MAX_FILE_MB * 1024 * 1024) errors[name] = 'Ukuran file maksimal ' + cfg.MAX_FILE_MB + ' MB.';
+        return;
+      }
+      const v = String(input.value || '').trim();
+      if (!v) { if (r.required) errors[name] = r.label + ' wajib diisi.'; return; }
+      if (r.min && v.length < r.min) errors[name] = r.label + ' minimal ' + r.min + ' karakter.';
+      else if (r.max && v.length > r.max) errors[name] = r.label + ' maksimal ' + r.max + ' karakter.';
+      else if (r.pattern && !r.pattern.test(v)) errors[name] = r.patternMsg || r.label + ' tidak valid.';
+      else if (r.custom) { const m = r.custom(v, form); if (m) errors[name] = m; }
+    });
+    return errors;
+  }
+  /* FormData dari form, tanpa input file yang kosong (agar BE tidak menerima file 0 byte). */
+  function formData(form) {
+    const fd = new FormData(form);
+    [...fd.entries()].forEach(([k, v]) => { if (v instanceof File && v.size === 0) fd.delete(k); });
+    return fd;
+  }
+  function setBusy(btn, busy, text) {
+    if (busy) { btn.dataset.label = btn.textContent; btn.textContent = text || 'Memproses…'; btn.disabled = true; }
+    else { btn.textContent = btn.dataset.label || btn.textContent; btn.disabled = false; }
+  }
+  async function fillKategori(select, withAll) {
+    try {
+      const { data } = await LF.api.get('kategori/list.php');
+      if (withAll) select.replaceChildren(el('option', { value: '', text: 'Semua kategori' }));
+      else select.replaceChildren(el('option', { value: '', text: 'Pilih kategori' }));
+      data.forEach((k) => select.append(el('option', { value: k.id_kategori, text: k.nama_kategori })));
+    } catch (e) { toast('Gagal memuat kategori.', 'error'); }
+  }
+  const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+  function pwToggle(root) {
+    root.querySelectorAll('.pw-wrap').forEach((w) => {
+      const i = w.querySelector('input');
+      const b = el('button', { type: 'button', class: 'btn btn-ghost pw-toggle', 'aria-pressed': 'false', text: 'Tampilkan', onclick() {
+        const show = i.type === 'password'; i.type = show ? 'text' : 'password';
+        b.textContent = show ? 'Sembunyikan' : 'Tampilkan'; b.setAttribute('aria-pressed', String(show));
+      } });
+      w.append(b);
+    });
+  }
+
+  async function initPage() { const u = await LF.getUser(); renderHeader(u); return u; }
+
+  Object.assign(LF, { $, el, svg, ICON_CAMERA, ICON_LOCK, STATUS_LABEL, formatTanggal, fotoSrc, statusBadge, jenisBadge, media,
+    laporanCard, renderSkeleton, renderState, safeNext, hereUrl, goLogin, renderHeader, toast, clearErrors, showErrors,
+    validate, formData, setBusy, fillKategori, debounce, pwToggle, initPage });
+})();

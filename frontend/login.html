@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="assets/css/style.css">
+<title>Masuk — Lost &amp; Found</title>
+</head>
+<body>
+<header id="site-header"></header>
+<main>
+  <div class="form-narrow">
+    <h1 id="title">Masuk</h1>
+    <p class="lead">Kamu perlu masuk untuk membuat laporan dan mengajukan klaim</p>
+    <div class="form-ok" id="form-ok" role="status" hidden></div>
+    <form id="login-form" novalidate>
+      <div class="form-error" role="alert" hidden></div>
+      <div class="field">
+        <label for="identifier" id="lbl-identifier">NPM atau Email</label>
+        <input class="input" id="identifier" name="identifier" type="text" autocomplete="username" maxlength="100" placeholder="Masukkan NPM atau email" required>
+        <p class="field-error"></p>
+      </div>
+      <div class="field">
+        <label for="password">Kata Sandi</label>
+        <div class="pw-wrap"><input class="input" id="password" name="password" type="password" autocomplete="current-password" placeholder="Masukkan kata sandi" required></div>
+        <p class="field-error"></p>
+      </div>
+      <button class="btn btn-primary btn-lg btn-block" type="submit" id="submit">Masuk</button>
+    </form>
+    <div class="form-foot">
+      <span id="foot-register">Belum punya akun? <a href="register.html">Daftar</a></span>
+      <span id="foot-admin"><a href="login.html?as=admin">Masuk sebagai admin</a></span>
+    </div>
+  </div>
+</main>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/mock.js"></script>
+<script src="assets/js/ui.js"></script>
+<script src="assets/js/pages/login.js"></script>
+</body>
+</html>

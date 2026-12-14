@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="assets/css/style.css">
+<title>Lost &amp; Found — Kampus</title>
+</head>
+<body>
+<header id="site-header"></header>
+<main>
+  <section class="hero container" aria-labelledby="hero-title">
+    <h1 id="hero-title">Kehilangan atau menemukan barang di kampus? Mulai dari sini.</h1>
+    <p>Lihat laporan terbaru, ajukan klaim, lalu serah terima langsung dengan penemu.</p>
+    <form class="search-row" action="laporan.html" method="get" role="search">
+      <label class="sr-only" for="q">Cari barang</label>
+      <input class="input" id="q" name="q" type="search" maxlength="100" placeholder="Cari barang, misalnya dompet atau kunci">
+      <button class="btn btn-primary btn-lg" type="submit">Cari</button>
+    </form>
+    <div class="cta-row">
+      <a class="btn btn-danger btn-lg" href="buat-laporan.html?jenis=hilang">Saya Kehilangan Barang</a>
+      <a class="btn btn-lg" href="buat-laporan.html?jenis=temuan">Saya Menemukan Barang</a>
+    </div>
+  </section>
+  <section class="container" aria-labelledby="latest-title">
+    <div class="section-head">
+      <h2 id="latest-title">Laporan Terbaru</h2>
+      <a href="laporan.html">Lihat Semua</a>
+    </div>
+    <div class="grid" id="latest" aria-live="polite"></div>
+  </section>
+</main>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/mock.js"></script>
+<script src="assets/js/ui.js"></script>
+<script src="assets/js/pages/home.js"></script>
+</body>
+</html>

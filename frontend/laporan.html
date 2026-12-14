@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="assets/css/style.css">
+<title>Laporan Aktif — Lost &amp; Found</title>
+</head>
+<body>
+<header id="site-header"></header>
+<main class="container">
+  <h1 class="page-title">Laporan Aktif</h1>
+  <div class="chips" role="group" aria-label="Jenis laporan">
+    <button class="chip" type="button" data-jenis="">Semua</button>
+    <button class="chip" type="button" data-jenis="hilang">Hilang</button>
+    <button class="chip" type="button" data-jenis="temuan">Temuan</button>
+  </div>
+  <form class="filters" id="filters" role="search" novalidate>
+    <div><label class="sr-only" for="f-q">Cari nama barang</label><input class="input" id="f-q" name="q" type="search" maxlength="100" placeholder="Cari Nama Barang"></div>
+    <div><label class="sr-only" for="f-kat">Kategori</label><select class="select" id="f-kat" name="id_kategori"><option value="">Semua kategori</option></select></div>
+    <div><label class="sr-only" for="f-lok">Lokasi</label><input class="input" id="f-lok" name="lokasi" type="text" maxlength="100" placeholder="Lokasi"></div>
+    <div><label class="sr-only" for="f-tgl">Tanggal kejadian</label><input class="input" id="f-tgl" name="tanggal" type="date"></div>
+    <button class="btn" type="button" id="reset">Reset</button>
+  </form>
+  <div class="grid" id="grid" aria-live="polite"></div>
+  <nav class="pager" id="pager" aria-label="Halaman"></nav>
+</main>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/mock.js"></script>
+<script src="assets/js/ui.js"></script>
+<script src="assets/js/pages/laporan.js"></script>
+</body>
+</html>

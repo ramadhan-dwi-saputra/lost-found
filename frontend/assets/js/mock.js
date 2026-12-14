@@ -1,0 +1,129 @@
+/* Backend palsu untuk pengembangan FE tanpa PHP. Aktif jika APP_CONFIG.USE_MOCK = true.
+   Meniru kontrak di KESEPAKATAN-FE-BE.md (format respons, kode error, flag bisa_klaim, dst). */
+(function () {
+  const LF = (window.LF = window.LF || {});
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const ok = (data, message, meta) => ({ success: true, message: message || 'OK', data, ...(meta ? { meta } : {}) });
+  const fail = (status, code, message, errors) => { throw new LF.ApiError(status, { success: false, code, message, errors }); };
+
+  const kategori = ['Dompet dan tas', 'Kunci', 'Elektronik', 'Pakaian', 'Dokumen dan kartu', 'Botol dan alat makan', 'Lainnya']
+    .map((n, i) => ({ id_kategori: i + 1, nama_kategori: n }));
+  const kat = (id) => kategori.find((k) => k.id_kategori === Number(id));
+
+  const users = [
+    { id_user: 1, nama: 'Adhan', npm: '50423001', email: 'adhan@mail.com', password: 'password123', role: 'mahasiswa' },
+    { id_user: 2, nama: 'Admin', npm: null, email: 'admin@lostfound.test', password: 'admin12345', role: 'admin' },
+    { id_user: 3, nama: 'Rani', npm: '50423002', email: 'rani@mail.com', password: 'password123', role: 'mahasiswa' },
+  ];
+  const mk = (id, jenis, nama, lokasi, tgl, status, idk, uid, desk) => ({
+    id_laporan: id, id_user: uid, jenis_laporan: jenis, nama_barang: nama, lokasi, tanggal_kejadian: tgl, status,
+    id_kategori: idk, deskripsi: desk, foto_url: null, dibuat_pada: tgl + ' 09:00:00',
+  });
+  const laporan = [
+    mk(1, 'temuan', 'Dompet Kulit Cokelat', 'J1519', '2026-12-10', 'tersedia', 1, 3, 'Dompet kulit warna cokelat tua, ditemukan di meja dosen. Isi dompet belum diperiksa oleh penemu.'),
+    mk(2, 'hilang', 'Kunci Motor Honda Vario', 'J1320', '2026-12-08', 'aktif', 2, 1, 'Kunci motor dengan gantungan kunci karakter kucing. Hilang sekitar waktu istirahat siang.'),
+    mk(3, 'temuan', 'Tumbler Stanley', 'J1220', '2026-11-20', 'dalam_proses_klaim', 6, 3, 'Tumbler warna hijau tua ditemukan di koridor lantai 2.'),
+    mk(4, 'temuan', 'Kartu Mahasiswa', 'J1419', '2026-11-09', 'tersedia', 5, 3, 'Kartu mahasiswa ditemukan di dekat tangga. Nama pemilik sengaja tidak ditulis di sini.'),
+    mk(5, 'temuan', 'Jaket Denim', 'J1101', '2026-11-05', 'tersedia', 4, 3, 'Jaket denim biru ukuran M tertinggal di kursi kelas.'),
+    mk(6, 'hilang', 'Payung Lipat', 'Kantin', '2026-11-03', 'aktif', 7, 1, 'Payung lipat warna hitam, hilang di kantin.'),
+    mk(7, 'temuan', 'Earphone Pink', 'Perpustakaan', '2026-10-30', 'tersedia', 3, 3, 'Earphone kabel warna pink dalam kotak kecil.'),
+    mk(8, 'hilang', 'Flashdisk Merah', 'Lab 3', '2026-10-28', 'aktif', 3, 3, 'Flashdisk merah 32GB berisi tugas akhir.'),
+  ];
+  const klaim = [];
+  let seqLaporan = laporan.length, seqKlaim = 0, seqUser = users.length;
+
+  // sessionStorage bisa tidak tersedia (mis. beberapa mode file://); fallback ke memori.
+  const mem = {};
+  const store = {
+    get: (k) => { try { return sessionStorage.getItem(k); } catch (e) { return mem[k] || null; } },
+    set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) { mem[k] = String(v); } },
+    del: (k) => { try { sessionStorage.removeItem(k); } catch (e) { delete mem[k]; } },
+  };
+  const sessUser = () => {
+    const id = Number(store.get('lf_mock_user'));
+    return users.find((u) => u.id_user === id) || null;
+  };
+  const pub = (u) => ({ id_user: u.id_user, nama: u.nama, role: u.role });
+  const needLogin = () => { const u = sessUser(); if (!u) fail(401, 'UNAUTHENTICATED', 'Silakan masuk terlebih dahulu.'); return u; };
+  const item = (l) => ({
+    id_laporan: l.id_laporan, jenis_laporan: l.jenis_laporan, nama_barang: l.nama_barang, lokasi: l.lokasi,
+    tanggal_kejadian: l.tanggal_kejadian, status: l.status, foto_url: l.foto_url,
+    id_kategori: l.id_kategori, nama_kategori: kat(l.id_kategori).nama_kategori,
+  });
+  const imgErr = (f) => (f && f.size > 2 * 1024 * 1024 ? 'Ukuran file maksimal 2 MB.' : null);
+
+  const routes = {
+    'GET auth/me.php': () => { const u = sessUser(); return ok({ user: u ? pub(u) : null, csrf_token: u ? 'mock-csrf' : null }); },
+    'POST auth/login.php': (p, b) => {
+      const id = String(b.identifier || '').trim().toLowerCase();
+      const u = users.find((x) => (x.email.toLowerCase() === id || x.npm === id) && x.password === b.password);
+      if (!u) fail(401, 'INVALID_CREDENTIALS', 'NPM/email atau kata sandi salah.');
+      store.set('lf_mock_user', u.id_user);
+      return ok({ user: pub(u), csrf_token: 'mock-csrf' }, 'Berhasil masuk.');
+    },
+    'POST auth/logout.php': () => { store.del('lf_mock_user'); return ok(null, 'Berhasil keluar.'); },
+    'POST auth/register.php': (p, b) => {
+      const errors = {};
+      if (users.some((u) => u.npm === b.npm)) errors.npm = 'NPM sudah terdaftar.';
+      if (users.some((u) => u.email.toLowerCase() === String(b.email).toLowerCase())) errors.email = 'Email sudah terdaftar.';
+      if (Object.keys(errors).length) fail(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', errors);
+      users.push({ id_user: ++seqUser, nama: b.nama, npm: b.npm, email: b.email, password: b.password, role: 'mahasiswa' });
+      return ok({ id_user: seqUser }, 'Akun berhasil dibuat.');
+    },
+    'GET kategori/list.php': () => ok(kategori),
+    'GET laporan/list.php': (p) => {
+      const page = Math.max(1, Number(p.page) || 1), limit = Math.min(50, Math.max(1, Number(p.limit) || 12));
+      const q = String(p.q || '').toLowerCase(), lok = String(p.lokasi || '').toLowerCase();
+      let rows = laporan.filter((l) =>
+        (!p.jenis || l.jenis_laporan === p.jenis) && (!p.id_kategori || l.id_kategori === Number(p.id_kategori)) &&
+        (!q || l.nama_barang.toLowerCase().includes(q)) && (!lok || l.lokasi.toLowerCase().includes(lok)) &&
+        (!p.tanggal || l.tanggal_kejadian === p.tanggal));
+      rows = rows.slice().sort((a, b) => b.dibuat_pada.localeCompare(a.dibuat_pada) || b.id_laporan - a.id_laporan);
+      const total = rows.length;
+      return ok(rows.slice((page - 1) * limit, page * limit).map(item), 'OK',
+        { page, limit, total, total_pages: Math.max(1, Math.ceil(total / limit)) });
+    },
+    'GET laporan/detail.php': (p) => {
+      const l = laporan.find((x) => x.id_laporan === Number(p.id_laporan));
+      if (!l) fail(404, 'NOT_FOUND', 'Laporan tidak ditemukan.');
+      const u = sessUser();
+      const isPemilik = !!u && u.id_user === l.id_user;
+      const sudah = !!u && klaim.some((k) => k.id_laporan === l.id_laporan && k.id_pengklaim === u.id_user && k.status_klaim === 'menunggu');
+      return ok({ ...item(l), deskripsi: l.deskripsi, dibuat_pada: l.dibuat_pada, pelapor_nama: users.find((x) => x.id_user === l.id_user).nama,
+        is_pemilik: isPemilik, sudah_mengajukan_klaim: sudah,
+        bisa_klaim: !!u && !isPemilik && l.jenis_laporan === 'temuan' && l.status === 'tersedia' && !sudah });
+    },
+    'POST laporan/create.php': (p, b) => {
+      const u = needLogin(), e = {};
+      if (!['hilang', 'temuan'].includes(b.jenis_laporan)) e.jenis_laporan = 'Pilih jenis laporan.';
+      if (!kat(b.id_kategori)) e.id_kategori = 'Kategori tidak valid.';
+      if (imgErr(b.foto)) e.foto = imgErr(b.foto);
+      if (Object.keys(e).length) fail(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', e);
+      const l = mk(++seqLaporan, b.jenis_laporan, b.nama_barang, b.lokasi, b.tanggal_kejadian,
+        b.jenis_laporan === 'hilang' ? 'aktif' : 'tersedia', Number(b.id_kategori), u.id_user, b.deskripsi);
+      l.dibuat_pada = new Date().toISOString().slice(0, 10) + ' 23:59:59';
+      laporan.push(l);
+      return ok({ id_laporan: l.id_laporan }, 'Laporan berhasil dibuat.');
+    },
+    'POST klaim/create.php': (p, b) => {
+      const u = needLogin();
+      const l = laporan.find((x) => x.id_laporan === Number(b.id_laporan));
+      if (!l) fail(404, 'NOT_FOUND', 'Laporan tidak ditemukan.');
+      if (l.id_user === u.id_user) fail(403, 'FORBIDDEN', 'Anda tidak dapat mengklaim laporan sendiri.');
+      if (l.status !== 'tersedia') fail(409, 'LAPORAN_NOT_AVAILABLE', 'Laporan ini sedang dalam proses klaim atau sudah ditutup.');
+      if (imgErr(b.bukti_klaim)) fail(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', { bukti_klaim: imgErr(b.bukti_klaim) });
+      klaim.push({ id_klaim: ++seqKlaim, id_laporan: l.id_laporan, id_pengklaim: u.id_user, status_klaim: 'menunggu' });
+      l.status = 'dalam_proses_klaim';
+      return ok({ id_klaim: seqKlaim, status_klaim: 'menunggu' }, 'Klaim berhasil diajukan.');
+    },
+  };
+
+  LF.mock = {
+    async handle(method, path, params, body) {
+      await wait(300);
+      const fn = routes[method + ' ' + path];
+      if (!fn) fail(404, 'NOT_FOUND', 'Endpoint mock belum tersedia: ' + path);
+      return fn(params, body);
+    },
+  };
+})();

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="assets/css/style.css">
+<title>Buat Laporan — Lost &amp; Found</title>
+</head>
+<body>
+<header id="site-header"></header>
+<main>
+  <div class="form-narrow">
+    <h1>Buat Laporan</h1>
+    <p class="lead">Laporan langsung tayang setelah dikirim.</p>
+    <form id="report-form" novalidate>
+      <div class="form-error" role="alert" hidden></div>
+      <div class="field">
+        <span class="label" id="lbl-jenis">Jenis laporan</span>
+        <div class="seg" role="radiogroup" aria-labelledby="lbl-jenis">
+          <label><input type="radio" name="jenis_laporan" value="hilang" checked><span>Saya kehilangan barang</span></label>
+          <label><input type="radio" name="jenis_laporan" value="temuan"><span>Saya menemukan barang</span></label>
+        </div>
+        <p class="field-error"></p>
+      </div>
+      <div class="field">
+        <label for="nama_barang">Nama barang</label>
+        <input class="input" id="nama_barang" name="nama_barang" type="text" maxlength="100" placeholder="Contoh: Dompet kulit cokelat" required>
+        <p class="field-error"></p>
+      </div>
+      <div class="field">
+        <label for="id_kategori">Kategori</label>
+        <select class="select" id="id_kategori" name="id_kategori" required><option value="">Pilih kategori</option></select>
+        <p class="field-error"></p>
+      </div>
+      <div class="field">
+        <label for="deskripsi">Deskripsi</label>
+        <textarea class="textarea" id="deskripsi" name="deskripsi" maxlength="1000" required></textarea>
+        <p class="field-hint" id="hint-deskripsi" hidden>Jangan tuliskan ciri rahasia barang. Simpan untuk memverifikasi pengklaim.</p>
+        <p class="field-error"></p>
+      </div>
+      <div class="field">
+        <label for="lokasi">Lokasi</label>
+        <input class="input" id="lokasi" name="lokasi" type="text" maxlength="100" placeholder="Contoh: J1519" required>
+        <p class="field-error"></p>
+      </div>
+      <div class="field">
+        <label for="tanggal_kejadian" id="lbl-tanggal">Tanggal hilang</label>
+        <input class="input" id="tanggal_kejadian" name="tanggal_kejadian" type="date" required>
+        <p class="field-error"></p>
+      </div>
+      <div class="field">
+        <label for="foto">Foto barang (opsional · JPG, PNG, WebP · maks. 2 MB)</label>
+        <input class="input" id="foto" name="foto" type="file" accept="image/jpeg,image/png,image/webp">
+        <img class="preview" id="preview" alt="Pratinjau foto" hidden>
+        <p class="field-error"></p>
+      </div>
+      <button class="btn btn-primary btn-lg btn-block" type="submit" id="submit">Kirim Laporan</button>
+    </form>
+  </div>
+</main>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/mock.js"></script>
+<script src="assets/js/ui.js"></script>
+<script src="assets/js/pages/buat-laporan.js"></script>
+</body>
+</html>

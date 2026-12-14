@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="assets/css/style.css">
+<title>Buat Akun — Lost &amp; Found</title>
+</head>
+<body>
+<header id="site-header"></header>
+<main>
+  <div class="form-narrow">
+    <h1>Buat Akun</h1>
+    <p class="lead">Akun mahasiswa diperlukan untuk membuat laporan dan mengajukan klaim.</p>
+    <form id="register-form" novalidate>
+      <div class="form-error" role="alert" hidden></div>
+      <div class="field">
+        <label for="nama">Nama Lengkap</label>
+        <input class="input" id="nama" name="nama" type="text" autocomplete="name" maxlength="100" placeholder="Masukkan nama lengkap" required>
+        <p class="field-error"></p>
+      </div>
+      <div class="field">
+        <label for="npm">NPM</label>
+        <input class="input" id="npm" name="npm" type="text" inputmode="numeric" maxlength="12" placeholder="Nomor Pokok Mahasiswa" required>
+        <p class="field-error"></p>
+      </div>
+      <div class="field">
+        <label for="email">Email</label>
+        <input class="input" id="email" name="email" type="email" autocomplete="email" maxlength="100" placeholder="Masukkan email@gmail.com" required>
+        <p class="field-error"></p>
+      </div>
+      <div class="field">
+        <label for="password">Kata Sandi</label>
+        <div class="pw-wrap"><input class="input" id="password" name="password" type="password" autocomplete="new-password" maxlength="72" placeholder="Masukkan kata sandi" required></div>
+        <p class="field-hint">Minimal 8 karakter, mengandung huruf dan angka.</p>
+        <p class="field-error"></p>
+      </div>
+      <div class="field">
+        <label for="password_confirm">Konfirmasi Kata Sandi</label>
+        <div class="pw-wrap"><input class="input" id="password_confirm" type="password" autocomplete="new-password" maxlength="72" placeholder="Ulangi kata sandi" required></div>
+        <p class="field-error"></p>
+      </div>
+      <button class="btn btn-primary btn-lg btn-block" type="submit" id="submit">Daftar</button>
+    </form>
+    <p style="margin-top:24px">Sudah punya akun? <a href="login.html">Masuk</a></p>
+  </div>
+</main>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/mock.js"></script>
+<script src="assets/js/ui.js"></script>
+<script src="assets/js/pages/register.js"></script>
+</body>
+</html>
