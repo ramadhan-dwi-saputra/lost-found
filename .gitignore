@@ -1,0 +1,15 @@
+# hasil upload saat runtime (foldernya tetap ada lewat .gitkeep)
+uploads/laporan/*
+uploads/klaim/*
+!uploads/laporan/.gitkeep
+!uploads/klaim/.gitkeep
+
+# konfigurasi rahasia backend
+api/_lib/config.php
+.env
+
+# editor, sistem operasi, dan alat bantu
+.vscode/
+node_modules/
+Thumbs.db
+.DS_Store
