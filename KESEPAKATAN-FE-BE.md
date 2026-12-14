@@ -81,6 +81,7 @@ htdocs/lostfound/
 | 403 | `ACCOUNT_SUSPENDED` | `status_akun` ≠ `aktif` |
 | 403 | `CSRF_INVALID` | Token CSRF salah/tidak ada |
 | 404 | `NOT_FOUND` | Data tidak ada, **atau** laporan disembunyikan/diarsipkan dan peminta bukan pemilik/admin |
+| 405 | `METHOD_NOT_ALLOWED` | Metode HTTP tidak sesuai endpoint (mis. GET ke endpoint POST) |
 | 409 | `LAPORAN_NOT_AVAILABLE` | Laporan sudah tidak bisa diklaim / diubah (status berubah) |
 | 409 | `DUPLICATE_CLAIM` | User sudah punya klaim aktif pada laporan itu |
 | 413 | `FILE_TOO_LARGE` | File > 2 MB |
