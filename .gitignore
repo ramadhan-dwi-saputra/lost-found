@@ -2,7 +2,9 @@
 uploads/laporan/*
 uploads/klaim/*
 !uploads/laporan/.gitkeep
+!uploads/laporan/.htaccess
 !uploads/klaim/.gitkeep
+!uploads/klaim/.htaccess
 
 # konfigurasi rahasia backend
 api/_lib/config.php
