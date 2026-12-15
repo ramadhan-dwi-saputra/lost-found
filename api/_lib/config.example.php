@@ -2,14 +2,17 @@
 declare(strict_types=1);
 
 // Konfigurasi aplikasi & database.
-// Bisa di-override lewat environment variable (berguna untuk local/staging/prod).
+// CARA PAKAI: salin file ini menjadi config.php (di folder yang sama)
+// Sesuaikan nilainya bila setup Anda berbeda. Nilai awal cocok untuk XAMPP bawaan.
+// JANGAN menulis kata sandi asli di file ini: file ini ikut ter-commit ke Git.
+// Nilai bisa di-override lewat environment variable (berguna untuk local/staging/prod).
 date_default_timezone_set('Asia/Jakarta');
 
 define('DB_HOST', getenv('LF_DB_HOST') ?: '127.0.0.1');
-define('DB_PORT', getenv('LF_DB_PORT') ?: '3306');
-define('DB_NAME', getenv('LF_DB_NAME') ?: 'lostfound');
+define('DB_PORT', getenv('LF_DB_PORT') ?: '3306');          // ganti bila MySQL memakai port lain, mis. 3307
+define('DB_NAME', getenv('LF_DB_NAME') ?: 'lostfound');     // nama database hasil import schema.sql
 define('DB_USER', getenv('LF_DB_USER') ?: 'root');
-define('DB_PASS', getenv('LF_DB_PASS') !== false ? getenv('LF_DB_PASS') : '');
+define('DB_PASS', getenv('LF_DB_PASS') !== false ? getenv('LF_DB_PASS') : '');  // kosong = bawaan XAMPP
 
 define('ROOT_DIR', dirname(__DIR__, 2));
 define('UPLOAD_LAPORAN_DIR', ROOT_DIR . '/uploads/laporan');
@@ -22,6 +25,6 @@ define('ALLOWED_IMAGE_MIMES', [
     'image/webp' => 'webp',
 ]);
 
-define('LOGIN_MAX_ATTEMPTS', 5);
-define('LOGIN_WINDOW_MINUTES', 15);
-define('LAPORAN_MAX_PER_24H', 5);
+define('LOGIN_MAX_ATTEMPTS', 5);        // batas gagal login per NPM/email + IP
+define('LOGIN_WINDOW_MINUTES', 15);     // dalam rentang menit ini
+define('LAPORAN_MAX_PER_24H', 5);       // batas laporan baru per pengguna per 24 jam
