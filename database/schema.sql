@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS `user` (
   `nama` VARCHAR(100) NOT NULL,
   `npm` VARCHAR(12) NULL DEFAULT NULL,
   `email` VARCHAR(100) NOT NULL,
+  `no_wa` VARCHAR(20) NULL DEFAULT NULL,
   `password` VARCHAR(255) NOT NULL,
   `role` ENUM('mahasiswa', 'admin') NOT NULL DEFAULT 'mahasiswa',
   `status_akun` ENUM('aktif', 'ditangguhkan') NOT NULL DEFAULT 'aktif',
@@ -43,6 +44,7 @@ CREATE TABLE IF NOT EXISTS `laporan_barang` (
   `id_laporan` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `id_user` INT UNSIGNED NOT NULL,
   `id_kategori` INT UNSIGNED NOT NULL,
+  `id_laporan_terkait` INT UNSIGNED NULL DEFAULT NULL,
   `jenis_laporan` ENUM('hilang', 'temuan') NOT NULL,
   `nama_barang` VARCHAR(100) NOT NULL,
   `deskripsi` TEXT NOT NULL,
@@ -57,8 +59,10 @@ CREATE TABLE IF NOT EXISTS `laporan_barang` (
   PRIMARY KEY (`id_laporan`),
   KEY `idx_laporan_list` (`is_disembunyikan`, `is_diarsipkan`, `jenis_laporan`, `dibuat_pada`),
   KEY `idx_laporan_user_waktu` (`id_user`, `dibuat_pada`),
+  KEY `idx_laporan_terkait` (`id_laporan_terkait`),
   CONSTRAINT `fk_laporan_user` FOREIGN KEY (`id_user`) REFERENCES `user` (`id_user`) ON DELETE CASCADE,
-  CONSTRAINT `fk_laporan_kategori` FOREIGN KEY (`id_kategori`) REFERENCES `kategori` (`id_kategori`) ON DELETE RESTRICT
+  CONSTRAINT `fk_laporan_kategori` FOREIGN KEY (`id_kategori`) REFERENCES `kategori` (`id_kategori`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_laporan_terkait` FOREIGN KEY (`id_laporan_terkait`) REFERENCES `laporan_barang` (`id_laporan`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
@@ -135,22 +139,23 @@ ON DUPLICATE KEY UPDATE `nama_kategori` = VALUES(`nama_kategori`);
 -- admin@lostfound.test / admin12345  (admin)
 -- rani@mail.com       / password123 (mahasiswa, NPM 50423002)
 -- --------------------------------------------------------
-INSERT INTO `user` (`id_user`, `nama`, `npm`, `email`, `password`, `role`, `status_akun`) VALUES
-  (1, 'Adhan', '50423001', 'adhan@mail.com', '$2y$12$pRZ//BGhk14SlRfTr..uwuAnwzMNA/F.nnhXT01gfc/X0VW4FQyqq', 'mahasiswa', 'aktif'),
-  (2, 'Admin', NULL, 'admin@lostfound.test', '$2y$12$NXGFNFF4rYr5ybsEl2HkR.3Ovxfts0/v9F.IvXDjln/Ub2ZrrBWv.', 'admin', 'aktif'),
-  (3, 'Rani', '50423002', 'rani@mail.com', '$2y$12$pRZ//BGhk14SlRfTr..uwuAnwzMNA/F.nnhXT01gfc/X0VW4FQyqq', 'mahasiswa', 'aktif')
-ON DUPLICATE KEY UPDATE `nama` = VALUES(`nama`), `password` = VALUES(`password`);
+INSERT INTO `user` (`id_user`, `nama`, `npm`, `email`, `no_wa`, `password`, `role`, `status_akun`) VALUES
+  (1, 'Adhan', '50423001', 'adhan@mail.com', '6281200000001', '$2y$12$pRZ//BGhk14SlRfTr..uwuAnwzMNA/F.nnhXT01gfc/X0VW4FQyqq', 'mahasiswa', 'aktif'),
+  (2, 'Admin', NULL, 'admin@lostfound.test', NULL, '$2y$12$NXGFNFF4rYr5ybsEl2HkR.3Ovxfts0/v9F.IvXDjln/Ub2ZrrBWv.', 'admin', 'aktif'),
+  (3, 'Rani', '50423002', 'rani@mail.com', '6281200000003', '$2y$12$pRZ//BGhk14SlRfTr..uwuAnwzMNA/F.nnhXT01gfc/X0VW4FQyqq', 'mahasiswa', 'aktif')
+ON DUPLICATE KEY UPDATE `nama` = VALUES(`nama`), `no_wa` = VALUES(`no_wa`), `password` = VALUES(`password`);
 
 -- --------------------------------------------------------
 -- Seed laporan contoh (opsional, untuk uji tampilan awal)
 -- --------------------------------------------------------
-INSERT INTO `laporan_barang` (`id_laporan`, `id_user`, `id_kategori`, `jenis_laporan`, `nama_barang`, `deskripsi`, `lokasi`, `tanggal_kejadian`, `foto_url`, `status`, `dibuat_pada`) VALUES
-  (1, 3, 1, 'temuan', 'Dompet Kulit Cokelat', 'Dompet kulit warna cokelat tua, ditemukan di meja dosen. Isi dompet belum diperiksa oleh penemu.', 'J1519', '2026-12-10', NULL, 'tersedia', '2026-12-10 09:00:00'),
-  (2, 1, 2, 'hilang', 'Kunci Motor Honda Vario', 'Kunci motor dengan gantungan kunci karakter kucing. Hilang sekitar waktu istirahat siang.', 'J1320', '2026-12-08', NULL, 'aktif', '2026-12-08 09:00:00'),
-  (3, 3, 6, 'temuan', 'Tumbler Stanley', 'Tumbler warna hijau tua ditemukan di koridor lantai 2.', 'J1220', '2026-11-20', NULL, 'dalam_proses_klaim', '2026-11-20 09:00:00'),
-  (4, 3, 5, 'temuan', 'Kartu Mahasiswa', 'Kartu mahasiswa ditemukan di dekat tangga. Nama pemilik sengaja tidak ditulis di sini.', 'J1419', '2026-11-09', NULL, 'tersedia', '2026-11-09 09:00:00'),
-  (5, 3, 4, 'temuan', 'Jaket Denim', 'Jaket denim biru ukuran M tertinggal di kursi kelas.', 'J1101', '2026-11-05', NULL, 'tersedia', '2026-11-05 09:00:00'),
-  (6, 1, 7, 'hilang', 'Payung Lipat', 'Payung lipat warna hitam, hilang di kantin.', 'Kantin', '2026-11-03', NULL, 'aktif', '2026-11-03 09:00:00'),
-  (7, 3, 3, 'temuan', 'Earphone Pink', 'Earphone kabel warna pink dalam kotak kecil.', 'Perpustakaan', '2026-10-30', NULL, 'tersedia', '2026-10-30 09:00:00'),
-  (8, 3, 3, 'hilang', 'Flashdisk Merah', 'Flashdisk merah 32GB berisi tugas akhir.', 'Lab 3', '2026-10-28', NULL, 'aktif', '2026-10-28 09:00:00')
+INSERT INTO `laporan_barang` (`id_laporan`, `id_user`, `id_kategori`, `id_laporan_terkait`, `jenis_laporan`, `nama_barang`, `deskripsi`, `lokasi`, `tanggal_kejadian`, `foto_url`, `status`, `dibuat_pada`) VALUES
+  (1, 3, 1, NULL, 'temuan', 'Dompet Kulit Cokelat', 'Dompet kulit warna cokelat tua, ditemukan di meja dosen. Isi dompet belum diperiksa oleh penemu.', 'J1519', '2026-12-10', NULL, 'tersedia', '2026-12-10 09:00:00'),
+  (2, 1, 2, NULL, 'hilang', 'Kunci Motor Honda Vario', 'Kunci motor dengan gantungan kunci karakter kucing. Hilang sekitar waktu istirahat siang.', 'J1320', '2026-12-08', NULL, 'aktif', '2026-12-08 09:00:00'),
+  (3, 3, 6, NULL, 'temuan', 'Tumbler Stanley', 'Tumbler warna hijau tua ditemukan di koridor lantai 2.', 'J1220', '2026-11-20', NULL, 'dalam_proses_klaim', '2026-11-20 09:00:00'),
+  (4, 3, 5, NULL, 'temuan', 'Kartu Mahasiswa', 'Kartu mahasiswa ditemukan di dekat tangga. Nama pemilik sengaja tidak ditulis di sini.', 'J1419', '2026-11-09', NULL, 'tersedia', '2026-11-09 09:00:00'),
+  (5, 3, 4, NULL, 'temuan', 'Jaket Denim', 'Jaket denim biru ukuran M tertinggal di kursi kelas.', 'J1101', '2026-11-05', NULL, 'tersedia', '2026-11-05 09:00:00'),
+  (6, 1, 7, NULL, 'hilang', 'Payung Lipat', 'Payung lipat warna hitam, hilang di kantin.', 'Kantin', '2026-11-03', NULL, 'aktif', '2026-11-03 09:00:00'),
+  (7, 3, 3, NULL, 'temuan', 'Earphone Pink', 'Earphone kabel warna pink dalam kotak kecil.', 'Perpustakaan', '2026-10-30', NULL, 'tersedia', '2026-10-30 09:00:00'),
+  (8, 3, 3, NULL, 'hilang', 'Flashdisk Merah', 'Flashdisk merah 32GB berisi tugas akhir.', 'Lab 3', '2026-10-28', NULL, 'aktif', '2026-10-28 09:00:00'),
+  (9, 3, 7, 6, 'temuan', 'Payung Hitam Lipat', 'Payung lipat hitam ditemukan di dekat kantin. Menjawab laporan hilang Payung Lipat.', 'Kantin', '2026-11-04', NULL, 'tersedia', '2026-11-04 09:00:00')
 ON DUPLICATE KEY UPDATE `nama_barang` = VALUES(`nama_barang`);
