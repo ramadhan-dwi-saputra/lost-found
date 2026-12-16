@@ -10,10 +10,11 @@
    - Taruh folder project di web root (misal `htdocs/lostfound/`).
    - Salin `api/_lib/config.example.php` menjadi `api/_lib/config.php`, lalu sesuaikan kredensial database jika berbeda dari default (`127.0.0.1:3306`, database `lostfound`, user `root`, password kosong).
    - Import `database/schema.sql` ke MySQL/MariaDB.
+   - **Sudah punya database dari `schema.sql` versi lama?** Jangan import ulang di atasnya (data lama tidak diubah). Jalankan file di `database/migrations/` secara berurutan, **sekali saja** (lewat tab SQL phpMyAdmin), atau `DROP DATABASE lostfound;` lalu import `schema.sql` terbaru (data uji kembali ke awal).
    - Pastikan `USE_MOCK` bernilai `false` di `frontend/assets/js/config.js`.
    - Buka `http://localhost/lostfound/frontend/`.
 2. **Tanpa backend (mock):** set `USE_MOCK = true` di `frontend/assets/js/config.js`, lalu buka `frontend/index.html` langsung di browser (atau pakai Live Server).
-   Akun uji: `adhan@mail.com` / `password123` · NPM `50423001` · admin `admin@lostfound.test` / `admin12345`.
+   Akun uji: `adhan@mail.com` / `password123` · NPM `50423001` · admin `admin@lostfound.test` / `admin12345`. Nomor WhatsApp akun uji berupa nomor contoh (bukan nomor asli).
 
 ## Struktur
 - `KESEPAKATAN-FE-BE.md` — kontrak API (baca dulu, kirim ke tim backend)
@@ -21,8 +22,9 @@
 - `frontend/assets/js/mock.js` — backend palsu mengikuti kontrak (hapus saat BE selesai)
 - `frontend/assets/js/ui.js` — helper bersama (navbar, kartu, validasi, toast)
 - `frontend/assets/js/pages/*.js` — logika per halaman
+- `database/schema.sql` — skema + data uji; `database/migrations/` — perubahan skema untuk database lama
 
 ## Aturan FE
 - Nama field/`name` form = kolom di kontrak. Jangan ganti sendiri.
 - Data dari API ditampilkan lewat `LF.el()` / `textContent`, bukan `innerHTML`.
-- Flag `bisa_klaim`, `is_pemilik`, `sudah_mengajukan_klaim` dari BE dipatuhi apa adanya.
+- Flag `bisa_klaim`, `bisa_menemukan`, `is_pemilik`, `sudah_mengajukan_klaim`, `sisa_kesempatan_klaim` dari BE dipatuhi apa adanya.

@@ -43,7 +43,7 @@ htdocs/lostfound/
 
 ### 1.4 Penamaan
 
-- Semua key JSON dan atribut `name` form = **snake_case Bahasa Indonesia, sama persis dengan kolom ERD**.
+- Semua key JSON dan atribut `name` form = **snake_case Bahasa Indonesia, mengikuti nama kolom di skema database (`database/schema.sql`)**. ERD (draw.io) disesuaikan mengikuti skema, bukan sebaliknya.
 - Tanggal: `YYYY-MM-DD`. Timestamp: `YYYY-MM-DD HH:MM:SS` (zona waktu `Asia/Jakarta`; set `date_default_timezone_set` dan `SET time_zone = '+07:00'`).
 - FE yang memformat tampilan ("10 Desember 2026"). BE tidak mengirim tanggal yang sudah diformat.
 - Boolean dikirim sebagai `true/false` (JSON), bukan `0/1`.
@@ -80,6 +80,7 @@ htdocs/lostfound/
 | 403 | `FORBIDDEN` | Login tapi tidak berhak (bukan pemilik, bukan admin) |
 | 403 | `ACCOUNT_SUSPENDED` | `status_akun` ≠ `aktif` |
 | 403 | `CSRF_INVALID` | Token CSRF salah/tidak ada |
+| 403 | `CLAIM_LIMIT_REACHED` | Pengklaim sudah mengajukan klaim sebanyak batas (`KLAIM_MAX_PER_LAPORAN`, 3) pada laporan temuan itu |
 | 404 | `NOT_FOUND` | Data tidak ada, **atau** laporan disembunyikan/diarsipkan dan peminta bukan pemilik/admin |
 | 405 | `METHOD_NOT_ALLOWED` | Metode HTTP tidak sesuai endpoint (mis. GET ke endpoint POST) |
 | 409 | `LAPORAN_NOT_AVAILABLE` | Laporan sudah tidak bisa diklaim / diubah (status berubah) |
@@ -128,6 +129,8 @@ Moderasi admin : status apa pun ──▶ ditutup / is_disembunyikan = 1
 | 1 | Login | POST | `auth/login.php` | 🌐 |
 | 1 | Logout | POST | `auth/logout.php` | 🔐 |
 | 1 | Cek sesi | GET | `auth/me.php` | 🌐 |
+| 1 | Lihat profil sendiri | GET | `auth/profil.php` | 🔐 |
+| 1 | Ubah nomor WhatsApp | POST | `auth/profil_update.php` | 🔐 |
 | 1 | Daftar kategori | GET | `kategori/list.php` | 🌐 |
 | 1 | Daftar laporan aktif + cari + filter | GET | `laporan/list.php` | 🌐 |
 | 1 | Detail laporan | GET | `laporan/detail.php?id_laporan=` | 🌐 |
@@ -157,6 +160,7 @@ Moderasi admin : status apa pun ──▶ ditutup / is_disembunyikan = 1
 | `nama` | ✔ | 3–100 karakter |
 | `npm` | ✔ | hanya angka, 8–12 digit, unik |
 | `email` | ✔ | format email valid, maks 100, unik (case-insensitive) |
+| `no_wa` | ✔ | nomor seluler Indonesia. Diterima: `081234567890`, `0812-3456-7890`, `+62 812 3456 7890`, `6281234567890`. Disimpan ternormalisasi `628…` (`62` + `8` + 8–11 digit). Tidak valid → `errors.no_wa` |
 | `password` | ✔ | min 8 karakter, mengandung huruf dan angka |
 
 - `role` **tidak pernah** diterima dari client. BE memaksa `mahasiswa`, `status_akun = aktif`.
@@ -205,11 +209,13 @@ Diurutkan abjad, kecuali "Lainnya" paling akhir.
 | `jenis` | `hilang`\|`temuan` | kosong = semua |
 | `id_kategori` | int | |
 | `lokasi` | string | `LIKE %lokasi%` |
-| `tanggal` | `YYYY-MM-DD` | `tanggal_kejadian` sama persis `[USULAN: ganti jadi rentang tanggal_dari/tanggal_sampai]` |
+| `tanggal_dari` | `YYYY-MM-DD` | `tanggal_kejadian` ≥ nilai ini (inklusif). Opsional |
+| `tanggal_sampai` | `YYYY-MM-DD` | `tanggal_kejadian` ≤ nilai ini (inklusif). Opsional |
 | `page` | int ≥ 1 | default 1 |
 | `limit` | int 1–50 | default 12 |
 
 Aturan BE: hanya `is_disembunyikan = 0 AND is_diarsipkan = 0`. Urut `dibuat_pada DESC, id_laporan DESC`.
+Filter tanggal: boleh hanya salah satu dari dua parameter. Format salah, tanggal yang tidak ada (mis. 31 Feb), atau `tanggal_dari` > `tanggal_sampai` → 422 `VALIDATION_ERROR` dengan `errors.tanggal_dari` / `errors.tanggal_sampai`.
 
 ```json
 { "success": true,
@@ -232,10 +238,18 @@ Semua field item list **ditambah**:
   "pelapor_nama": "Adhan",
   "is_pemilik": false,
   "bisa_klaim": true,
-  "sudah_mengajukan_klaim": false }
+  "sudah_mengajukan_klaim": false,
+  "sisa_kesempatan_klaim": 3,
+  "bisa_menemukan": false,
+  "laporan_terkait": null,
+  "temuan_terkait": [] }
 ```
-- `bisa_klaim` dihitung BE: login ∧ bukan pemilik ∧ `jenis_laporan = temuan` ∧ `status = tersedia` ∧ belum punya klaim aktif. **FE tidak menghitung ulang**, hanya mengikuti flag ini.
-- Untuk tamu: `is_pemilik=false`, `bisa_klaim=false`, `sudah_mengajukan_klaim=false`.
+- `bisa_klaim` dihitung BE: login ∧ bukan pemilik ∧ `jenis_laporan = temuan` ∧ `status = tersedia` ∧ belum punya klaim aktif ∧ `sisa_kesempatan_klaim > 0`. **FE tidak menghitung ulang**, hanya mengikuti flag ini.
+- `sisa_kesempatan_klaim`: `KLAIM_MAX_PER_LAPORAN` (3) dikurangi jumlah klaim milik pengguna itu pada laporan ini (semua status), minimal 0. `null` untuk tamu, pemilik, dan laporan hilang.
+- `bisa_menemukan`: login ∧ bukan pemilik ∧ `jenis_laporan = hilang` ∧ `status = aktif` ∧ tampil publik. Dipakai tombol "Saya menemukan barang ini".
+- `laporan_terkait`: untuk laporan **temuan** yang menjawab laporan hilang: `{ "id_laporan": 6, "nama_barang": "Payung Lipat" }`; selain itu `null` (juga `null` bila laporan hilangnya sudah disembunyikan/diarsipkan).
+- `temuan_terkait`: untuk laporan **hilang**: daftar laporan temuan yang menjawabnya (maks 20, terbaru dulu, hanya yang tampil publik), tiap item `id_laporan, nama_barang, lokasi, tanggal_kejadian, status, foto_url`. Untuk laporan temuan selalu `[]`.
+- Untuk tamu: `is_pemilik=false`, `bisa_klaim=false`, `bisa_menemukan=false`, `sudah_mengajukan_klaim=false`.
 - **Dilarang** mengirim `id_user`, NPM, email pelapor.
 - 404 bila disembunyikan/diarsipkan dan peminta bukan pemilik/admin.
 
@@ -250,10 +264,12 @@ Semua field item list **ditambah**:
 | `lokasi` | ✔ | 3–100 |
 | `tanggal_kejadian` | ✔ | `YYYY-MM-DD`, tidak boleh di masa depan |
 | `foto` | – | file; jpg/png/webp; maks 2 MB |
+| `id_laporan_terkait` | – | hanya untuk `jenis_laporan = temuan`: id laporan hilang yang dijawab. Harus laporan `hilang`, `aktif`, tampil publik, dan bukan milik pembuat. Selain itu → 422 `errors.id_laporan_terkait` |
 
 - Status awal: `hilang` → `aktif`, `temuan` → `tersedia`. Langsung tayang (sesuai activity diagram: tanpa verifikasi admin).
 - Validasi file di BE: cek `finfo` (MIME asli), bukan ekstensi; nama file diacak; simpan di `uploads/laporan/`.
 - Batas: maks **5 laporan / user / 24 jam** → 429 `RATE_LIMITED`.
+- Laporan temuan yang bertaut **tetap tampil** di daftar temuan publik seperti laporan temuan lain.
 - **201** → `data: { "id_laporan": 12 }`.
 
 ### 5.9 `POST klaim/create.php` 🔐 (multipart)
@@ -267,11 +283,24 @@ Semua field item list **ditambah**:
 Aturan BE (dalam **satu transaksi**, `SELECT ... FOR UPDATE` pada baris laporan):
 1. Laporan harus `tersedia`; kalau tidak → 409 `LAPORAN_NOT_AVAILABLE`.
 2. Pengklaim ≠ pelapor → selain itu 403 `FORBIDDEN`.
-3. Belum ada klaim `menunggu` dari user yang sama → selain itu 409 `DUPLICATE_CLAIM`.
-4. Simpan klaim `menunggu`, ubah laporan ke `dalam_proses_klaim` (klaim lain otomatis terkunci).
-5. Bukti disimpan di `uploads/klaim/` (tidak bisa diakses langsung).
+3. Jumlah klaim user yang sama pada laporan ini (semua status) < `KLAIM_MAX_PER_LAPORAN` (3) → selain itu 403 `CLAIM_LIMIT_REACHED`.
+4. Belum ada klaim `menunggu` dari user yang sama → selain itu 409 `DUPLICATE_CLAIM`.
+5. Simpan klaim `menunggu`, ubah laporan ke `dalam_proses_klaim` (klaim lain otomatis terkunci).
+6. Bukti disimpan di `uploads/klaim/` (tidak bisa diakses langsung).
 
 **201** → `data: { "id_klaim": 3, "status_klaim": "menunggu" }`.
+
+### 5.10 `GET auth/profil.php` 🔐
+Data milik sendiri. **200** → `data: { "nama", "npm", "email", "no_wa", "role" }` (`no_wa` boleh `null`). Tidak pernah memuat hash kata sandi. 401 bila belum login.
+
+### 5.11 `POST auth/profil_update.php` 🔐
+| Field | Wajib | Aturan |
+|---|---|---|
+| `no_wa` | ✔ | aturan sama dengan register |
+
+Hanya `no_wa` yang bisa diubah (nama, NPM, email mengikuti data kampus). Butuh `X-CSRF-Token`. **200** → `data: { "no_wa": "6287712345678" }`. 422 bila tidak valid.
+
+**Privasi nomor WhatsApp:** nomor tidak pernah dikirim di endpoint publik (`list`, `detail`) maupun `auth/me.php`. Nomor pihak lawan baru ditampilkan setelah klaim `diterima` (endpoint klaim, Bagian B) dan berhenti ditampilkan setelah laporan diarsipkan.
 
 ---
 
@@ -303,23 +332,51 @@ Aturan BE (dalam **satu transaksi**, `SELECT ... FOR UPDATE` pada baris laporan)
 
 ---
 
-## 8. Usulan perubahan ERD
+## 8. Perubahan skema dan ERD
+
+**Keputusan:** nama tabel dan kolom mengikuti skema database (`database/schema.sql`). ERD di draw.io disesuaikan mengikuti skema.
+
+Perubahan yang sudah masuk skema:
 
 | # | Perubahan | Alasan |
 |---|---|---|
-| 1 | Kolom `user.nim` → **`npm`** | Kampus memakai istilah NPM; label UI sudah "NPM". Kalau tidak diganti, BE tetap memetakan field API `npm` ke kolom `nim` |
-| 2 | Tambah `user.no_wa` `[USULAN]` | Lihat Keputusan #1 di bawah |
-| 3 | `laporan_barang.status` = ENUM sesuai bagian 3 | Mencegah typo status |
-| 4 | Index: `laporan_barang(is_disembunyikan, is_diarsipkan, jenis_laporan, dibuat_pada)`, UNIQUE `user(email)`, UNIQUE `user(npm)` | Performa list + keunikan |
-| 5 | UNIQUE parsial: satu klaim `menunggu` per `(id_laporan, id_pengklaim)` | Cegah klaim ganda (selain cek di kode) |
+| 1 | Kolom `user.nim` → **`npm`** | Kampus memakai istilah NPM |
+| 2 | Tambah `user.no_wa` (boleh kosong) | Kontak serah terima (Keputusan #1) |
+| 3 | Tambah `laporan_barang.id_laporan_terkait` (boleh kosong, FK ke `laporan_barang`, `ON DELETE SET NULL`) | Laporan temuan yang menjawab laporan hilang (Keputusan #2) |
+| 4 | `laporan_barang.status` = ENUM sesuai bagian 3 | Mencegah typo status |
+| 5 | Index list publik, UNIQUE `user(email)`, UNIQUE `user(npm)` | Performa dan keunikan |
+| 6 | UNIQUE parsial: satu klaim `menunggu` per `(id_laporan, id_pengklaim)` | Cegah klaim ganda |
+
+Database yang sudah dibuat dari skema lama diperbarui lewat file di `database/migrations/` (jalankan sekali, berurutan). Database baru cukup mengimpor `schema.sql`.
+
+Selisih ERD (draw.io) terhadap skema yang perlu disesuaikan:
+
+| ERD lama | Skema database |
+|---|---|
+| `User.nim`, `password_hash` | `npm`, `password` |
+| PengajuanKlaim | tabel `klaim` |
+| `bukti_klaim`, `diajukan_pada`, `diperiksa_pada` | `bukti_url`, `dibuat_pada`, `diputuskan_pada` |
+| LaporanBarang.`foto` | `foto_url` |
+| LaporanPenyalahgunaan | tabel `pelaporan_penyalahgunaan` |
+| (belum ada) | `user.no_wa`, `laporan_barang.id_laporan_terkait`, tabel `percobaan_login`, kolom `klaim.aktif_key` |
 
 ---
 
-## 9. Keputusan yang harus disepakati kelompok
+## 9. Keputusan kelompok (disepakati)
 
-1. **Cara kontak penemu ↔ pengklaim.** Activity diagram menyebut serah terima "di luar website", tetapi ERD tidak punya data kontak sama sekali. Usulan: tambah `no_wa` di user (wajib saat daftar), ditampilkan ke pihak lawan **hanya setelah klaim `diterima`**.
-2. **Laporan barang hilang: apa tindakan penemu?** Use case hanya punya klaim untuk barang temuan. Usulan: tombol "Saya menemukan barang ini" → membuka form laporan temuan yang ditautkan, atau menampilkan kontak pemilik.
-3. **Batas klaim ditolak.** Boleh mengajukan ulang? Usulan: maks 3 klaim per user per laporan.
-4. **Status laporan hilang di Figma** tertulis "Tersedia", sedangkan activity diagram menulis "Aktif". Kontrak ini memakai `aktif`; desainer perlu menyesuaikan label.
-5. **Filter tanggal**: satu tanggal persis atau rentang?
-6. **Halaman yang belum ada di Figma.** Sudah dibuat FE di fase 1: Buat Laporan dan Modal Klaim (di halaman detail). Direncanakan di fase 2: Laporan Saya, Klaim Masuk, Klaim Saya, Lapor Penyalahgunaan, Panel Admin. Desainer perlu menyetujui tampilannya.
+| # | Keputusan | Rancangan akhir | Dikerjakan di |
+|---|---|---|---|
+| 1 | Kontak penemu ↔ pengklaim | WhatsApp. `user.no_wa` **wajib saat daftar**, bisa diubah di halaman Profil. Nomor tampil ke kedua pihak hanya setelah klaim `diterima`, dan berhenti tampil setelah laporan diarsipkan | Bagian 0 (daftar, profil), Bagian B (tampilan) |
+| 2 | Aksi penemu pada laporan hilang | Tombol **"Saya menemukan barang ini"** di halaman **detail** laporan hilang (kartu hanya untuk navigasi, sama seperti klaim yang juga ada di detail). Form temuan **ditautkan** lewat `id_laporan_terkait`. Pemilik laporan hilang melihat daftar "Barang temuan terkait" dan jumlahnya. Laporan temuan bertaut **tetap tampil** di daftar temuan publik | Bagian 0 |
+| 3 | Batas klaim | Maks **3 klaim per pengguna per laporan temuan** (semua status dihitung). Lewat batas → 403 `CLAIM_LIMIT_REACHED`; `bisa_klaim = false`; `sisa_kesempatan_klaim` menunjukkan sisa | Bagian 0 |
+| 4 | Label laporan hilang | `aktif` (bukan `tersedia`). Desainer menyesuaikan label di Figma | – |
+| 5 | Filter tanggal | Rentang: `tanggal_dari` dan `tanggal_sampai` (opsional, inklusif) | Bagian 0 |
+| 6 | Halaman di luar Figma | Tampilannya diatur tim FE | Bagian 0, A, B, C |
+
+Keputusan tambahan:
+
+| Topik | Rancangan |
+|---|---|
+| Pemulihan moderasi | Admin dapat **memulihkan** konten yang disembunyikan atau akun yang ditangguhkan. Memulihkan salah satu laporan penyalahgunaan memulihkan targetnya dan menandai semua laporan penyalahgunaan terkait sebagai dipulihkan (Bagian C) |
+| Penangguhan akun | Laporan milik akun yang ditangguhkan otomatis tidak tampil di publik (kondisi query, data tidak diubah satu per satu). Tampil lagi saat akun diaktifkan (Bagian C) |
+| Admin | Dibuat manual lewat seed SQL; tidak ada endpoint pendaftaran admin |
