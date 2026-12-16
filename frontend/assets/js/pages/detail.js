@@ -7,13 +7,35 @@
   function cta(d) {
     const note = (t) => LF.el('p', { class: 'field-hint', text: t });
     const btn = (label, attrs) => LF.el('button', Object.assign({ class: 'btn btn-primary btn-lg btn-block', type: 'button', text: label }, attrs));
-    if (d.jenis_laporan === 'hilang') return note('Pemilik sedang mencari barang ini.'); // TODO: alur penemu barang hilang belum diputuskan (Keputusan #2)
-    if (d.is_pemilik) return note('Ini laporan Anda. Anda akan menerima klaim di halaman Klaim Masuk.');
-    if (d.bisa_klaim) return btn('Ajukan Klaim', { onclick: openClaim });
+    if (d.jenis_laporan === 'hilang') {
+      if (d.is_pemilik) return note('Ini laporan Anda. Barang temuan yang menjawab laporan ini tampil di bagian bawah halaman.');
+      if (d.bisa_menemukan) return btn('Saya menemukan barang ini', { onclick: () => { location.href = 'buat-laporan.html?jenis=temuan&terkait=' + encodeURIComponent(d.id_laporan); } });
+      if (!user && d.status === 'aktif') return btn('Masuk untuk melaporkan temuan', { onclick: LF.goLogin });
+      return note('Laporan ini sudah tidak aktif.');
+    }
+    if (d.is_pemilik) return note('Ini laporan Anda. Klaim dari orang lain akan masuk ke laporan ini.');
+    if (d.bisa_klaim) {
+      return LF.el('div', {}, btn('Ajukan Klaim', { onclick: openClaim }),
+        d.sisa_kesempatan_klaim != null ? note('Sisa kesempatan klaim pada laporan ini: ' + d.sisa_kesempatan_klaim) : null);
+    }
     if (d.sudah_mengajukan_klaim) return btn('Klaim Anda sedang diperiksa', { disabled: true });
     if (!user && d.status === 'tersedia') return btn('Masuk untuk Mengajukan Klaim', { onclick: LF.goLogin });
+    if (user && d.sisa_kesempatan_klaim === 0) {
+      return LF.el('div', {}, btn('Batas klaim tercapai', { disabled: true }),
+        note('Klaim Anda pada laporan ini sudah ditolak sampai batas yang diizinkan.'));
+    }
     if (d.status === 'dalam_proses_klaim') return btn('Sedang dalam proses klaim', { disabled: true });
     return btn('Laporan ini tidak dapat diklaim', { disabled: true });
+  }
+  function relatedSection(d) {
+    const list = d.temuan_terkait || [];
+    if (d.jenis_laporan !== 'hilang') return null;
+    if (!list.length) {
+      return d.is_pemilik ? LF.el('section', { class: 'related' }, LF.el('h2', { text: 'Barang temuan terkait' }),
+        LF.el('p', { class: 'field-hint', text: 'Belum ada yang melaporkan temuan untuk barang ini.' })) : null;
+    }
+    return LF.el('section', { class: 'related' }, LF.el('h2', { text: 'Barang temuan terkait' }),
+      LF.el('div', { class: 'grid' }, ...list.map((t) => LF.laporanCard(Object.assign({ jenis_laporan: 'temuan' }, t)))));
   }
   function render(d) {
     current = d;
@@ -31,10 +53,13 @@
             LF.el('li', { text: (temuan ? 'Tanggal ditemukan: ' : 'Tanggal hilang: ') + LF.formatTanggal(d.tanggal_kejadian) }),
             LF.el('li', { text: 'Kategori: ' + d.nama_kategori }),
             LF.el('li', { text: 'Dilaporkan oleh: ' + d.pelapor_nama })),
+          d.laporan_terkait ? LF.el('p', { class: 'link-line' }, 'Menjawab laporan hilang: ',
+            LF.el('a', { href: 'detail.html?id=' + encodeURIComponent(d.laporan_terkait.id_laporan), text: d.laporan_terkait.nama_barang })) : null,
           LF.el('p', { class: 'detail-desc', text: d.deskripsi }),
           temuan ? LF.el('div', { class: 'note' }, LF.svg(LF.ICON_LOCK),
             LF.el('span', { text: 'Penemu menyimpan ciri khusus barang. Sebutkan ciri tersebut saat mengajukan klaim.' })) : null,
-          cta(d))));
+          cta(d))),
+      relatedSection(d) || '');
   }
   async function load() {
     if (!id) return LF.renderState(root, 'Laporan tidak ditemukan', 'Alamat halaman tidak valid.');
@@ -62,7 +87,7 @@
     } catch (err) {
       if (err.code === 'UNAUTHENTICATED') return LF.goLogin();
       if (err.code === 'VALIDATION_ERROR') LF.showErrors(form, err.errors, err.message);
-      else if (['LAPORAN_NOT_AVAILABLE', 'DUPLICATE_CLAIM'].includes(err.code)) { dlg.close(); LF.toast(err.message, 'error'); load(); }
+      else if (['LAPORAN_NOT_AVAILABLE', 'DUPLICATE_CLAIM', 'CLAIM_LIMIT_REACHED'].includes(err.code)) { dlg.close(); LF.toast(err.message, 'error'); load(); }
       else LF.showErrors(form, {}, err.message);
     } finally { LF.setBusy(btn, false); }
   });

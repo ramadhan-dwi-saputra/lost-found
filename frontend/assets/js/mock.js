@@ -11,13 +11,13 @@
   const kat = (id) => kategori.find((k) => k.id_kategori === Number(id));
 
   const users = [
-    { id_user: 1, nama: 'Adhan', npm: '50423001', email: 'adhan@mail.com', password: 'password123', role: 'mahasiswa' },
-    { id_user: 2, nama: 'Admin', npm: null, email: 'admin@lostfound.test', password: 'admin12345', role: 'admin' },
-    { id_user: 3, nama: 'Rani', npm: '50423002', email: 'rani@mail.com', password: 'password123', role: 'mahasiswa' },
+    { id_user: 1, nama: 'Adhan', npm: '50423001', email: 'adhan@mail.com', no_wa: '6281200000001', password: 'password123', role: 'mahasiswa' },
+    { id_user: 2, nama: 'Admin', npm: null, email: 'admin@lostfound.test', no_wa: null, password: 'admin12345', role: 'admin' },
+    { id_user: 3, nama: 'Rani', npm: '50423002', email: 'rani@mail.com', no_wa: '6281200000003', password: 'password123', role: 'mahasiswa' },
   ];
   const mk = (id, jenis, nama, lokasi, tgl, status, idk, uid, desk) => ({
     id_laporan: id, id_user: uid, jenis_laporan: jenis, nama_barang: nama, lokasi, tanggal_kejadian: tgl, status,
-    id_kategori: idk, deskripsi: desk, foto_url: null, dibuat_pada: tgl + ' 09:00:00',
+    id_kategori: idk, id_laporan_terkait: null, deskripsi: desk, foto_url: null, dibuat_pada: tgl + ' 09:00:00',
   });
   const laporan = [
     mk(1, 'temuan', 'Dompet Kulit Cokelat', 'J1519', '2026-12-10', 'tersedia', 1, 3, 'Dompet kulit warna cokelat tua, ditemukan di meja dosen. Isi dompet belum diperiksa oleh penemu.'),
@@ -28,9 +28,22 @@
     mk(6, 'hilang', 'Payung Lipat', 'Kantin', '2026-11-03', 'aktif', 7, 1, 'Payung lipat warna hitam, hilang di kantin.'),
     mk(7, 'temuan', 'Earphone Pink', 'Perpustakaan', '2026-10-30', 'tersedia', 3, 3, 'Earphone kabel warna pink dalam kotak kecil.'),
     mk(8, 'hilang', 'Flashdisk Merah', 'Lab 3', '2026-10-28', 'aktif', 3, 3, 'Flashdisk merah 32GB berisi tugas akhir.'),
+    mk(9, 'temuan', 'Payung Hitam Lipat', 'Kantin', '2026-11-04', 'tersedia', 7, 3, 'Payung lipat hitam ditemukan di dekat kantin. Menjawab laporan hilang Payung Lipat.'),
   ];
-  const klaim = [];
-  let seqLaporan = laporan.length, seqKlaim = 0, seqUser = users.length;
+  laporan[8].id_laporan_terkait = 6;
+  // Riwayat klaim ditolak (contoh batas 3 klaim): Adhan 3x ditolak di laporan 4, 1x di laporan 5.
+  const tolak = (idLap, idUser) => ({ id_klaim: 0, id_laporan: idLap, id_pengklaim: idUser, status_klaim: 'ditolak' });
+  const klaim = [tolak(4, 1), tolak(4, 1), tolak(4, 1), tolak(5, 1)];
+  const MAX_KLAIM = 3;
+  let seqLaporan = laporan.length, seqKlaim = klaim.length, seqUser = users.length;
+  const waNorm = (raw) => {
+    let d = String(raw || '').replace(/[\s\-().]/g, '');
+    if (d.startsWith('+')) d = d.slice(1);
+    if (!/^\d+$/.test(d)) return null;
+    if (d.startsWith('0')) d = '62' + d.slice(1); else if (!d.startsWith('62')) return null;
+    return /^628\d{8,11}$/.test(d) ? d : null;
+  };
+  const WA_MSG = 'Nomor WhatsApp tidak valid. Contoh: 081234567890.';
 
   // sessionStorage bisa tidak tersedia (mis. beberapa mode file://); fallback ke memori.
   const mem = {};
@@ -66,18 +79,33 @@
       const errors = {};
       if (users.some((u) => u.npm === b.npm)) errors.npm = 'NPM sudah terdaftar.';
       if (users.some((u) => u.email.toLowerCase() === String(b.email).toLowerCase())) errors.email = 'Email sudah terdaftar.';
+      const wa = waNorm(b.no_wa);
+      if (!wa) errors.no_wa = WA_MSG;
       if (Object.keys(errors).length) fail(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', errors);
-      users.push({ id_user: ++seqUser, nama: b.nama, npm: b.npm, email: b.email, password: b.password, role: 'mahasiswa' });
+      users.push({ id_user: ++seqUser, nama: b.nama, npm: b.npm, email: b.email, no_wa: wa, password: b.password, role: 'mahasiswa' });
       return ok({ id_user: seqUser }, 'Akun berhasil dibuat.');
+    },
+    'GET auth/profil.php': () => { const u = needLogin(); return ok({ nama: u.nama, npm: u.npm, email: u.email, no_wa: u.no_wa, role: u.role }); },
+    'POST auth/profil_update.php': (p, b) => {
+      const u = needLogin(), wa = waNorm(b.no_wa);
+      if (!wa) fail(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', { no_wa: WA_MSG });
+      u.no_wa = wa;
+      return ok({ no_wa: wa }, 'Profil berhasil diperbarui.');
     },
     'GET kategori/list.php': () => ok(kategori),
     'GET laporan/list.php': (p) => {
       const page = Math.max(1, Number(p.page) || 1), limit = Math.min(50, Math.max(1, Number(p.limit) || 12));
       const q = String(p.q || '').toLowerCase(), lok = String(p.lokasi || '').toLowerCase();
+      const dari = String(p.tanggal_dari || ''), sampai = String(p.tanggal_sampai || ''), errs = {};
+      const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(v));
+      if (dari && !isDate(dari)) errs.tanggal_dari = 'Format tanggal awal harus YYYY-MM-DD.';
+      if (sampai && !isDate(sampai)) errs.tanggal_sampai = 'Format tanggal akhir harus YYYY-MM-DD.';
+      if (!Object.keys(errs).length && dari && sampai && dari > sampai) errs.tanggal_sampai = 'Tanggal akhir tidak boleh sebelum tanggal awal.';
+      if (Object.keys(errs).length) fail(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', errs);
       let rows = laporan.filter((l) =>
         (!p.jenis || l.jenis_laporan === p.jenis) && (!p.id_kategori || l.id_kategori === Number(p.id_kategori)) &&
         (!q || l.nama_barang.toLowerCase().includes(q)) && (!lok || l.lokasi.toLowerCase().includes(lok)) &&
-        (!p.tanggal || l.tanggal_kejadian === p.tanggal));
+        (!dari || l.tanggal_kejadian >= dari) && (!sampai || l.tanggal_kejadian <= sampai));
       rows = rows.slice().sort((a, b) => b.dibuat_pada.localeCompare(a.dibuat_pada) || b.id_laporan - a.id_laporan);
       const total = rows.length;
       return ok(rows.slice((page - 1) * limit, page * limit).map(item), 'OK',
@@ -89,18 +117,33 @@
       const u = sessUser();
       const isPemilik = !!u && u.id_user === l.id_user;
       const sudah = !!u && klaim.some((k) => k.id_laporan === l.id_laporan && k.id_pengklaim === u.id_user && k.status_klaim === 'menunggu');
+      const jumlah = u ? klaim.filter((k) => k.id_laporan === l.id_laporan && k.id_pengklaim === u.id_user).length : 0;
+      const sisa = u && !isPemilik && l.jenis_laporan === 'temuan' ? Math.max(0, MAX_KLAIM - jumlah) : null;
+      const terkait = l.jenis_laporan === 'temuan' && l.id_laporan_terkait ? laporan.find((x) => x.id_laporan === l.id_laporan_terkait) : null;
       return ok({ ...item(l), deskripsi: l.deskripsi, dibuat_pada: l.dibuat_pada, pelapor_nama: users.find((x) => x.id_user === l.id_user).nama,
-        is_pemilik: isPemilik, sudah_mengajukan_klaim: sudah,
-        bisa_klaim: !!u && !isPemilik && l.jenis_laporan === 'temuan' && l.status === 'tersedia' && !sudah });
+        is_pemilik: isPemilik, sudah_mengajukan_klaim: sudah, sisa_kesempatan_klaim: sisa,
+        bisa_klaim: !!u && !isPemilik && l.jenis_laporan === 'temuan' && l.status === 'tersedia' && !sudah && sisa > 0,
+        bisa_menemukan: !!u && !isPemilik && l.jenis_laporan === 'hilang' && l.status === 'aktif',
+        laporan_terkait: terkait ? { id_laporan: terkait.id_laporan, nama_barang: terkait.nama_barang } : null,
+        temuan_terkait: l.jenis_laporan === 'hilang' ? laporan.filter((x) => x.id_laporan_terkait === l.id_laporan).map(item) : [] });
     },
     'POST laporan/create.php': (p, b) => {
       const u = needLogin(), e = {};
       if (!['hilang', 'temuan'].includes(b.jenis_laporan)) e.jenis_laporan = 'Pilih jenis laporan.';
       if (!kat(b.id_kategori)) e.id_kategori = 'Kategori tidak valid.';
       if (imgErr(b.foto)) e.foto = imgErr(b.foto);
+      let idTerkait = null;
+      if (b.id_laporan_terkait) {
+        const t = laporan.find((x) => x.id_laporan === Number(b.id_laporan_terkait));
+        if (b.jenis_laporan !== 'temuan') e.id_laporan_terkait = 'Hanya laporan temuan yang dapat ditautkan ke laporan hilang.';
+        else if (!t || t.jenis_laporan !== 'hilang' || t.status !== 'aktif') e.id_laporan_terkait = 'Laporan hilang yang dituju tidak ditemukan atau sudah tidak aktif.';
+        else if (t.id_user === u.id_user) e.id_laporan_terkait = 'Anda tidak dapat menautkan ke laporan hilang milik sendiri.';
+        else idTerkait = t.id_laporan;
+      }
       if (Object.keys(e).length) fail(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', e);
       const l = mk(++seqLaporan, b.jenis_laporan, b.nama_barang, b.lokasi, b.tanggal_kejadian,
         b.jenis_laporan === 'hilang' ? 'aktif' : 'tersedia', Number(b.id_kategori), u.id_user, b.deskripsi);
+      l.id_laporan_terkait = idTerkait;
       l.dibuat_pada = new Date().toISOString().slice(0, 10) + ' 23:59:59';
       laporan.push(l);
       return ok({ id_laporan: l.id_laporan }, 'Laporan berhasil dibuat.');
@@ -111,6 +154,7 @@
       if (!l) fail(404, 'NOT_FOUND', 'Laporan tidak ditemukan.');
       if (l.id_user === u.id_user) fail(403, 'FORBIDDEN', 'Anda tidak dapat mengklaim laporan sendiri.');
       if (l.status !== 'tersedia') fail(409, 'LAPORAN_NOT_AVAILABLE', 'Laporan ini sedang dalam proses klaim atau sudah ditutup.');
+      if (klaim.filter((k) => k.id_laporan === l.id_laporan && k.id_pengklaim === u.id_user).length >= MAX_KLAIM) fail(403, 'CLAIM_LIMIT_REACHED', 'Batas klaim tercapai: Anda sudah mengajukan klaim ' + MAX_KLAIM + ' kali pada laporan ini.');
       if (imgErr(b.bukti_klaim)) fail(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', { bukti_klaim: imgErr(b.bukti_klaim) });
       klaim.push({ id_klaim: ++seqKlaim, id_laporan: l.id_laporan, id_pengklaim: u.id_user, status_klaim: 'menunggu' });
       l.status = 'dalam_proses_klaim';

@@ -17,7 +17,9 @@
     <p class="lead">Laporan langsung tayang setelah dikirim.</p>
     <form id="report-form" novalidate>
       <div class="form-error" role="alert" hidden></div>
-      <div class="field">
+      <div class="banner" id="terkait-banner" hidden></div>
+      <input type="hidden" name="id_laporan_terkait" disabled>
+      <div class="field" id="grp-jenis">
         <span class="label" id="lbl-jenis">Jenis laporan</span>
         <div class="seg" role="radiogroup" aria-labelledby="lbl-jenis">
           <label><input type="radio" name="jenis_laporan" value="hilang" checked><span>Saya kehilangan barang</span></label>

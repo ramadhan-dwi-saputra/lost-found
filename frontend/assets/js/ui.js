@@ -57,6 +57,17 @@
   const hereUrl = () => location.pathname.split('/').pop() + location.search;
   const goLogin = () => { location.href = 'login.html?next=' + encodeURIComponent(hereUrl()); };
 
+  /* Nomor WhatsApp: normalisasi sama dengan backend (hasil 628xxxxxxxxxx, atau null bila tidak valid). */
+  function normalizeWa(raw) {
+    let d = String(raw || '').replace(/[\s\-().]/g, '');
+    if (d.startsWith('+')) d = d.slice(1);
+    if (!/^\d+$/.test(d)) return null;
+    if (d.startsWith('0')) d = '62' + d.slice(1); else if (!d.startsWith('62')) return null;
+    return /^628\d{8,11}$/.test(d) ? d : null;
+  }
+  const waLocal = (n) => (n && String(n).startsWith('62') ? '0' + String(n).slice(2) : n || '');
+  const WA_MSG = 'Nomor WhatsApp tidak valid. Contoh: 081234567890.';
+
   function renderHeader(user) {
     const host = $('#site-header'); if (!host) return;
     const page = location.pathname.split('/').pop();
@@ -71,7 +82,7 @@
         el('a', { href: 'laporan.html?jenis=hilang', 'aria-current': cur('hilang'), text: 'Barang Hilang' }),
         el('a', { href: 'laporan.html?jenis=temuan', 'aria-current': cur('temuan'), text: 'Barang Temuan' })),
       el('div', { class: 'nav-actions' }, ...(user ? [
-        el('span', { class: 'nav-user', text: user.nama }),
+        el('a', { class: 'nav-user', href: 'profil.html', title: 'Profil saya', text: user.nama }),
         el('button', { class: 'btn', type: 'button', text: 'Keluar', async onclick() {
           try { await LF.api.post('auth/logout.php'); } catch (e) { /* tetap keluar di sisi FE */ }
           LF.resetUser(); location.href = 'index.html';
@@ -163,5 +174,5 @@
 
   Object.assign(LF, { $, el, svg, ICON_CAMERA, ICON_LOCK, STATUS_LABEL, formatTanggal, fotoSrc, statusBadge, jenisBadge, media,
     laporanCard, renderSkeleton, renderState, safeNext, hereUrl, goLogin, renderHeader, toast, clearErrors, showErrors,
-    validate, formData, setBusy, fillKategori, debounce, pwToggle, initPage });
+    validate, formData, setBusy, fillKategori, debounce, pwToggle, normalizeWa, waLocal, WA_MSG, initPage });
 })();

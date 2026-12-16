@@ -22,7 +22,8 @@
     <div><label class="sr-only" for="f-q">Cari nama barang</label><input class="input" id="f-q" name="q" type="search" maxlength="100" placeholder="Cari Nama Barang"></div>
     <div><label class="sr-only" for="f-kat">Kategori</label><select class="select" id="f-kat" name="id_kategori"><option value="">Semua kategori</option></select></div>
     <div><label class="sr-only" for="f-lok">Lokasi</label><input class="input" id="f-lok" name="lokasi" type="text" maxlength="100" placeholder="Lokasi"></div>
-    <div><label class="sr-only" for="f-tgl">Tanggal kejadian</label><input class="input" id="f-tgl" name="tanggal" type="date"></div>
+    <label class="date-field" for="f-dari"><span>Dari tanggal</span><input class="input" id="f-dari" name="tanggal_dari" type="date"></label>
+    <label class="date-field" for="f-sampai"><span>Sampai tanggal</span><input class="input" id="f-sampai" name="tanggal_sampai" type="date"></label>
     <button class="btn" type="button" id="btn-reset">Reset</button>
   </form>
   <div class="grid" id="grid" aria-live="polite"></div>

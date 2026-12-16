@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="assets/css/style.css">
+<title>Profil Saya — Lost &amp; Found</title>
+</head>
+<body>
+<header id="site-header"></header>
+<main>
+  <div class="form-narrow">
+    <h1>Profil Saya</h1>
+    <p class="lead">Nomor WhatsApp dipakai untuk serah terima barang dan hanya terlihat oleh pihak yang klaimnya diterima.</p>
+    <form id="profil-form" novalidate>
+      <div class="form-error" role="alert" hidden></div>
+      <div class="field">
+        <label for="nama">Nama Lengkap</label>
+        <input class="input" id="nama" type="text" readonly>
+      </div>
+      <div class="field">
+        <label for="npm">NPM</label>
+        <input class="input" id="npm" type="text" readonly>
+      </div>
+      <div class="field">
+        <label for="email">Email</label>
+        <input class="input" id="email" type="text" readonly>
+        <p class="field-hint">Nama, NPM, dan email mengikuti data kampus dan tidak dapat diubah di sini.</p>
+      </div>
+      <div class="field">
+        <label for="no_wa">Nomor WhatsApp</label>
+        <input class="input" id="no_wa" name="no_wa" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="081234567890" required>
+        <p class="field-error"></p>
+      </div>
+      <button class="btn btn-primary btn-lg btn-block" type="submit" id="submit">Simpan Perubahan</button>
+    </form>
+  </div>
+</main>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/mock.js"></script>
+<script src="assets/js/ui.js"></script>
+<script src="assets/js/pages/profil.js"></script>
+</body>
+</html>

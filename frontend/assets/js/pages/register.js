@@ -9,6 +9,7 @@
       nama: { label: 'Nama lengkap', required: true, min: 3, max: 100 },
       npm: { label: 'NPM', required: true, pattern: /^\d{8,12}$/, patternMsg: 'NPM hanya angka, 8–12 digit.' },
       email: { label: 'Email', required: true, max: 100, pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, patternMsg: 'Format email tidak valid.' },
+      no_wa: { label: 'Nomor WhatsApp', required: true, custom: (v) => (LF.normalizeWa(v) ? null : LF.WA_MSG) },
       password: { label: 'Kata sandi', required: true, min: 8, max: 72, pattern: /^(?=.*[A-Za-z])(?=.*\d).+$/, patternMsg: 'Kata sandi harus mengandung huruf dan angka.' },
       password_confirm: { label: 'Konfirmasi kata sandi', required: true, custom: (v) => (v !== form.elements.password.value ? 'Konfirmasi tidak sama dengan kata sandi.' : null) },
     });
