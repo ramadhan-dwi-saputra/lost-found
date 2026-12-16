@@ -14,7 +14,7 @@ $pdo  = db();
 $stmt = $pdo->prepare(
     'SELECT l.id_laporan, l.id_user, l.jenis_laporan, l.nama_barang, l.deskripsi,
             l.lokasi, l.tanggal_kejadian, l.status, l.foto_url, l.dibuat_pada,
-            l.is_disembunyikan, l.is_diarsipkan,
+            l.is_disembunyikan, l.is_diarsipkan, l.id_laporan_terkait,
             l.id_kategori, k.nama_kategori,
             u.nama AS pelapor_nama
      FROM laporan_barang l
@@ -41,21 +41,78 @@ if (((int) $row['is_disembunyikan'] === 1 || (int) $row['is_diarsipkan'] === 1) 
 }
 
 $sudahKlaim = false;
+$jumlahKlaim = 0;
 if ($user !== null) {
     $klaimStmt = $pdo->prepare(
-        "SELECT 1 FROM klaim
-         WHERE id_laporan = ? AND id_pengklaim = ? AND status_klaim = 'menunggu'
-         LIMIT 1"
+        "SELECT COUNT(*) AS total, COALESCE(SUM(status_klaim = 'menunggu'), 0) AS menunggu
+         FROM klaim
+         WHERE id_laporan = ? AND id_pengklaim = ?"
     );
     $klaimStmt->execute([$idLaporan, $userId]);
-    $sudahKlaim = (bool) $klaimStmt->fetchColumn();
+    $k = $klaimStmt->fetch();
+    $jumlahKlaim = (int) $k['total'];
+    $sudahKlaim  = (int) $k['menunggu'] > 0;
+}
+
+// Sisa kesempatan klaim hanya relevan bagi pengguna login, bukan pemilik, pada laporan temuan.
+$sisaKlaim = null;
+if ($user !== null && !$isPemilik && $row['jenis_laporan'] === 'temuan') {
+    $sisaKlaim = max(0, KLAIM_MAX_PER_LAPORAN - $jumlahKlaim);
 }
 
 $bisaKlaim = $user !== null
     && !$isPemilik
     && $row['jenis_laporan'] === 'temuan'
     && $row['status'] === 'tersedia'
-    && !$sudahKlaim;
+    && !$sudahKlaim
+    && $sisaKlaim > 0;
+
+$tampilPublik = (int) $row['is_disembunyikan'] === 0 && (int) $row['is_diarsipkan'] === 0;
+
+// Tombol "Saya menemukan barang ini": login, bukan pemilik, laporan hilang yang masih aktif.
+$bisaMenemukan = $user !== null
+    && !$isPemilik
+    && $row['jenis_laporan'] === 'hilang'
+    && $row['status'] === 'aktif'
+    && $tampilPublik;
+
+// Laporan temuan yang menjawab laporan hilang tertentu.
+$laporanTerkait = null;
+if ($row['jenis_laporan'] === 'temuan' && $row['id_laporan_terkait'] !== null) {
+    $tStmt = $pdo->prepare(
+        'SELECT id_laporan, nama_barang FROM laporan_barang
+         WHERE id_laporan = ? AND is_disembunyikan = 0 AND is_diarsipkan = 0 LIMIT 1'
+    );
+    $tStmt->execute([(int) $row['id_laporan_terkait']]);
+    $t = $tStmt->fetch();
+    if ($t) {
+        $laporanTerkait = ['id_laporan' => (int) $t['id_laporan'], 'nama_barang' => $t['nama_barang']];
+    }
+}
+
+// Daftar barang temuan yang menjawab laporan hilang ini (publik, hanya yang tampil).
+$temuanTerkait = [];
+if ($row['jenis_laporan'] === 'hilang') {
+    $lStmt = $pdo->prepare(
+        "SELECT id_laporan, nama_barang, lokasi, tanggal_kejadian, status, foto_url
+         FROM laporan_barang
+         WHERE id_laporan_terkait = ? AND jenis_laporan = 'temuan'
+           AND is_disembunyikan = 0 AND is_diarsipkan = 0
+         ORDER BY dibuat_pada DESC, id_laporan DESC
+         LIMIT 20"
+    );
+    $lStmt->execute([$idLaporan]);
+    foreach ($lStmt->fetchAll() as $r) {
+        $temuanTerkait[] = [
+            'id_laporan'       => (int) $r['id_laporan'],
+            'nama_barang'      => $r['nama_barang'],
+            'lokasi'           => $r['lokasi'],
+            'tanggal_kejadian' => $r['tanggal_kejadian'],
+            'status'           => $r['status'],
+            'foto_url'         => $r['foto_url'] ?: null,
+        ];
+    }
+}
 
 // Dilarang mengirim id_user, NPM, atau email pelapor
 json_ok([
@@ -74,4 +131,8 @@ json_ok([
     'is_pemilik'             => $isPemilik,
     'bisa_klaim'             => $bisaKlaim,
     'sudah_mengajukan_klaim' => $sudahKlaim,
+    'sisa_kesempatan_klaim'  => $sisaKlaim,
+    'bisa_menemukan'         => $bisaMenemukan,
+    'laporan_terkait'        => $laporanTerkait,
+    'temuan_terkait'         => $temuanTerkait,
 ]);

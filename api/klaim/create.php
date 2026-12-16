@@ -65,6 +65,17 @@ try {
         json_error(409, 'LAPORAN_NOT_AVAILABLE', 'Laporan ini sedang dalam proses klaim atau sudah tidak tersedia.');
     }
 
+    $cntStmt = $pdo->prepare('SELECT COUNT(*) FROM klaim WHERE id_laporan = ? AND id_pengklaim = ?');
+    $cntStmt->execute([$idLaporan, $user['id_user']]);
+    if ((int) $cntStmt->fetchColumn() >= KLAIM_MAX_PER_LAPORAN) {
+        $pdo->rollBack();
+        json_error(
+            403,
+            'CLAIM_LIMIT_REACHED',
+            'Batas klaim tercapai: Anda sudah mengajukan klaim ' . KLAIM_MAX_PER_LAPORAN . ' kali pada laporan ini.'
+        );
+    }
+
     $dupStmt = $pdo->prepare(
         "SELECT 1 FROM klaim
          WHERE id_laporan = ? AND id_pengklaim = ? AND status_klaim = 'menunggu'

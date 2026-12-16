@@ -17,3 +17,6 @@ if (!is_file($configFile)) {
     exit;
 }
 require_once $configFile;
+
+// Nilai bawaan untuk konstanta yang ditambahkan setelah config.php dibuat (config lama tetap berjalan).
+defined('KLAIM_MAX_PER_LAPORAN') || define('KLAIM_MAX_PER_LAPORAN', 3);

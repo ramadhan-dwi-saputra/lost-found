@@ -28,3 +28,4 @@ define('ALLOWED_IMAGE_MIMES', [
 define('LOGIN_MAX_ATTEMPTS', 5);        // batas gagal login per NPM/email + IP
 define('LOGIN_WINDOW_MINUTES', 15);     // dalam rentang menit ini
 define('LAPORAN_MAX_PER_24H', 5);       // batas laporan baru per pengguna per 24 jam
+define('KLAIM_MAX_PER_LAPORAN', 3);   // batas klaim per pengguna pada satu laporan temuan

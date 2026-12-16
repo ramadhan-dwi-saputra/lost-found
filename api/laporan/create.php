@@ -14,6 +14,7 @@ $idKategori = (int) ($_POST['id_kategori'] ?? 0);
 $deskripsi  = trim((string) ($_POST['deskripsi'] ?? ''));
 $lokasi     = trim((string) ($_POST['lokasi'] ?? ''));
 $tanggal    = trim((string) ($_POST['tanggal_kejadian'] ?? ''));
+$terkaitRaw = trim((string) ($_POST['id_laporan_terkait'] ?? ''));
 
 $errors = [];
 
@@ -55,6 +56,31 @@ if (!$validDate) {
     $errors['tanggal_kejadian'] = 'Tanggal kejadian tidak boleh di masa depan.';
 }
 
+// Tautan opsional: laporan temuan ini menjawab laporan hilang milik orang lain.
+$idTerkait = null;
+if ($terkaitRaw !== '') {
+    if ($jenis !== 'temuan') {
+        $errors['id_laporan_terkait'] = 'Hanya laporan temuan yang dapat ditautkan ke laporan hilang.';
+    } elseif (!ctype_digit($terkaitRaw)) {
+        $errors['id_laporan_terkait'] = 'Laporan hilang yang dituju tidak valid.';
+    } else {
+        $tStmt = $pdo->prepare(
+            'SELECT id_user, jenis_laporan, status, is_disembunyikan, is_diarsipkan
+             FROM laporan_barang WHERE id_laporan = ? LIMIT 1'
+        );
+        $tStmt->execute([(int) $terkaitRaw]);
+        $t = $tStmt->fetch();
+        if (!$t || $t['jenis_laporan'] !== 'hilang' || $t['status'] !== 'aktif'
+            || (int) $t['is_disembunyikan'] === 1 || (int) $t['is_diarsipkan'] === 1) {
+            $errors['id_laporan_terkait'] = 'Laporan hilang yang dituju tidak ditemukan atau sudah tidak aktif.';
+        } elseif ((int) $t['id_user'] === $user['id_user']) {
+            $errors['id_laporan_terkait'] = 'Anda tidak dapat menautkan ke laporan hilang milik sendiri.';
+        } else {
+            $idTerkait = (int) $terkaitRaw;
+        }
+    }
+}
+
 if ($errors !== []) {
     json_error(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', $errors);
 }
@@ -80,12 +106,13 @@ $statusAwal = $jenis === 'hilang' ? 'aktif' : 'tersedia';
 
 $ins = $pdo->prepare(
     'INSERT INTO laporan_barang
-     (id_user, id_kategori, jenis_laporan, nama_barang, deskripsi, lokasi, tanggal_kejadian, foto_url, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+     (id_user, id_kategori, id_laporan_terkait, jenis_laporan, nama_barang, deskripsi, lokasi, tanggal_kejadian, foto_url, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
 );
 $ins->execute([
     $user['id_user'],
     $idKategori,
+    $idTerkait,
     $jenis,
     $namaBarang,
     $deskripsi,

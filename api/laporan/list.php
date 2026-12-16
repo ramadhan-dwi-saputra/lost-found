@@ -10,7 +10,8 @@ $q          = trim((string) ($_GET['q'] ?? ''));
 $jenis      = trim((string) ($_GET['jenis'] ?? ''));
 $idKategori = isset($_GET['id_kategori']) && $_GET['id_kategori'] !== '' ? (int) $_GET['id_kategori'] : 0;
 $lokasi     = trim((string) ($_GET['lokasi'] ?? ''));
-$tanggal    = trim((string) ($_GET['tanggal'] ?? ''));
+$tanggalDari   = trim((string) ($_GET['tanggal_dari'] ?? ''));
+$tanggalSampai = trim((string) ($_GET['tanggal_sampai'] ?? ''));
 
 $page  = max(1, (int) ($_GET['page'] ?? 1));
 $limit = (int) ($_GET['limit'] ?? 12);
@@ -45,9 +46,30 @@ if ($lokasi !== '') {
     $params[] = '%' . $lokasi . '%';
 }
 
-if ($tanggal !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal)) {
-    $where[]  = 'l.tanggal_kejadian = ?';
-    $params[] = $tanggal;
+$tanggalErrors = [];
+$isDate = static function (string $v): bool {
+    $d = DateTimeImmutable::createFromFormat('Y-m-d', $v);
+    return $d !== false && $d->format('Y-m-d') === $v;
+};
+if ($tanggalDari !== '' && !$isDate($tanggalDari)) {
+    $tanggalErrors['tanggal_dari'] = 'Format tanggal awal harus YYYY-MM-DD.';
+}
+if ($tanggalSampai !== '' && !$isDate($tanggalSampai)) {
+    $tanggalErrors['tanggal_sampai'] = 'Format tanggal akhir harus YYYY-MM-DD.';
+}
+if ($tanggalErrors === [] && $tanggalDari !== '' && $tanggalSampai !== '' && $tanggalDari > $tanggalSampai) {
+    $tanggalErrors['tanggal_sampai'] = 'Tanggal akhir tidak boleh sebelum tanggal awal.';
+}
+if ($tanggalErrors !== []) {
+    json_error(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', $tanggalErrors);
+}
+if ($tanggalDari !== '') {
+    $where[]  = 'l.tanggal_kejadian >= ?';
+    $params[] = $tanggalDari;
+}
+if ($tanggalSampai !== '') {
+    $where[]  = 'l.tanggal_kejadian <= ?';
+    $params[] = $tanggalSampai;
 }
 
 $whereSql = implode(' AND ', $where);
