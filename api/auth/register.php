@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../_lib/db.php';
 require_once __DIR__ . '/../_lib/response.php';
+require_once __DIR__ . '/../_lib/phone.php';
 
 require_method('POST');
 
@@ -10,6 +11,7 @@ $nama     = trim((string) ($_POST['nama'] ?? ''));
 $npm      = trim((string) ($_POST['npm'] ?? ''));
 $email    = strtolower(trim((string) ($_POST['email'] ?? '')));
 $password = (string) ($_POST['password'] ?? '');
+$noWa     = normalize_wa((string) ($_POST['no_wa'] ?? ''));
 
 $errors = [];
 
@@ -20,6 +22,10 @@ if ($namaLen < 3 || $namaLen > 100) {
 
 if (!preg_match('/^\d{8,12}$/', $npm)) {
     $errors['npm'] = 'NPM harus berupa angka 8–12 digit.';
+}
+
+if ($noWa === null) {
+    $errors['no_wa'] = 'Nomor WhatsApp tidak valid. Contoh: 081234567890.';
 }
 
 if ($email === '' || mb_strlen($email, 'UTF-8') > 100 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -55,11 +61,11 @@ if ($errors !== []) {
 // Role selalu dipaksa 'mahasiswa' dan status_akun 'aktif' (tidak pernah diterima dari client)
 $hash = password_hash($password, PASSWORD_DEFAULT);
 $ins = $pdo->prepare(
-    "INSERT INTO `user` (nama, npm, email, password, role, status_akun)
-     VALUES (?, ?, ?, ?, 'mahasiswa', 'aktif')"
+    "INSERT INTO `user` (nama, npm, email, no_wa, password, role, status_akun)
+     VALUES (?, ?, ?, ?, ?, 'mahasiswa', 'aktif')"
 );
 try {
-    $ins->execute([$nama, $npm, $email, $hash]);
+    $ins->execute([$nama, $npm, $email, $noWa, $hash]);
 } catch (PDOException $e) {
     if ($e->getCode() === '23000') {
         $field = str_contains($e->getMessage(), 'uq_user_email') ? 'email' : 'npm';
