@@ -20,11 +20,11 @@
 - `KESEPAKATAN-FE-BE.md` — kontrak API (baca dulu, kirim ke tim backend)
 - `frontend/assets/js/api.js` — satu-satunya tempat `fetch`; semua halaman memakai `LF.api.get/post`
 - `frontend/assets/js/mock.js` — backend palsu mengikuti kontrak (hapus saat BE selesai)
-- `frontend/assets/js/ui.js` — helper bersama (navbar, kartu, validasi, toast)
+- `frontend/assets/js/ui.js` — helper bersama (navbar dan menu akun, kartu, dialog konfirmasi, validasi, toast)
 - `frontend/assets/js/pages/*.js` — logika per halaman
 - `database/schema.sql` — skema + data uji; `database/migrations/` — perubahan skema untuk database lama
 
 ## Aturan FE
 - Nama field/`name` form = kolom di kontrak. Jangan ganti sendiri.
 - Data dari API ditampilkan lewat `LF.el()` / `textContent`, bukan `innerHTML`.
-- Flag `bisa_klaim`, `bisa_menemukan`, `is_pemilik`, `sudah_mengajukan_klaim`, `sisa_kesempatan_klaim` dari BE dipatuhi apa adanya.
+- Flag `bisa_klaim`, `bisa_menemukan`, `bisa_diubah`, `is_pemilik`, `sudah_mengajukan_klaim`, `sisa_kesempatan_klaim` dari BE dipatuhi apa adanya.

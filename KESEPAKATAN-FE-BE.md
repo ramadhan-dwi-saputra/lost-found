@@ -116,6 +116,7 @@ Moderasi admin : status apa pun ──▶ ditutup / is_disembunyikan = 1
 ```
 - Arsip otomatis = `is_diarsipkan = 1` + `tanggal_arsip = NOW()`; data tidak dihapus.
 - Laporan berstatus `dalam_proses_klaim` **tidak boleh** diubah datanya atau dihapus (409).
+- Laporan yang disembunyikan admin (`is_disembunyikan = 1`) **tidak boleh** diubah, dihapus, atau diubah statusnya oleh pemilik (409), supaya konten yang dimoderasi tetap ada untuk dipulihkan.
 
 ---
 
@@ -241,12 +242,14 @@ Semua field item list **ditambah**:
   "sudah_mengajukan_klaim": false,
   "sisa_kesempatan_klaim": 3,
   "bisa_menemukan": false,
+  "bisa_diubah": false,
   "laporan_terkait": null,
   "temuan_terkait": [] }
 ```
 - `bisa_klaim` dihitung BE: login ∧ bukan pemilik ∧ `jenis_laporan = temuan` ∧ `status = tersedia` ∧ belum punya klaim aktif ∧ `sisa_kesempatan_klaim > 0`. **FE tidak menghitung ulang**, hanya mengikuti flag ini.
 - `sisa_kesempatan_klaim`: `KLAIM_MAX_PER_LAPORAN` (3) dikurangi jumlah klaim milik pengguna itu pada laporan ini (semua status), minimal 0. `null` untuk tamu, pemilik, dan laporan hilang.
 - `bisa_menemukan`: login ∧ bukan pemilik ∧ `jenis_laporan = hilang` ∧ `status = aktif` ∧ tampil publik. Dipakai tombol "Saya menemukan barang ini".
+- `bisa_diubah`: `true` hanya bila peminta pemilik **dan** aturan bagian 6.1 terpenuhi. Dipakai halaman ubah laporan.
 - `laporan_terkait`: untuk laporan **temuan** yang menjawab laporan hilang: `{ "id_laporan": 6, "nama_barang": "Payung Lipat" }`; selain itu `null` (juga `null` bila laporan hilangnya sudah disembunyikan/diarsipkan).
 - `temuan_terkait`: untuk laporan **hilang**: daftar laporan temuan yang menjawabnya (maks 20, terbaru dulu, hanya yang tampil publik), tiap item `id_laporan, nama_barang, lokasi, tanggal_kejadian, status, foto_url`. Untuk laporan temuan selalu `[]`.
 - Untuk tamu: `is_pemilik=false`, `bisa_klaim=false`, `bisa_menemukan=false`, `sudah_mengajukan_klaim=false`.
@@ -268,7 +271,7 @@ Semua field item list **ditambah**:
 
 - Status awal: `hilang` → `aktif`, `temuan` → `tersedia`. Langsung tayang (sesuai activity diagram: tanpa verifikasi admin).
 - Validasi file di BE: cek `finfo` (MIME asli), bukan ekstensi; nama file diacak; simpan di `uploads/laporan/`.
-- Batas: maks **5 laporan / user / 24 jam** → 429 `RATE_LIMITED`.
+- Batas: maks **5 laporan / user / 24 jam** → 429 `RATE_LIMITED`. Yang dihitung adalah laporan **yang masih ada**; laporan yang sudah dihapus tidak dihitung (diterima untuk lingkup tugas ini).
 - Laporan temuan yang bertaut **tetap tampil** di daftar temuan publik seperti laporan temuan lain.
 - **201** → `data: { "id_laporan": 12 }`.
 
@@ -306,9 +309,33 @@ Hanya `no_wa` yang bisa diubah (nama, NPM, email mengikuti data kampus). Butuh `
 
 ## 6. Endpoint Fase 2 (garis besar, usulan; dirinci di branch fase 2 dan dibahas setelah fase 1 disepakati)
 
-- `laporan/saya.php` → list milik sendiri, termasuk yang `is_disembunyikan` (beri flag), + `jumlah_klaim_menunggu`.
-- `laporan/update.php` → field sama dengan create + `id_laporan`; 409 bila `dalam_proses_klaim`.
-- `laporan/update_status.php` → `id_laporan`, `status`. Transisi yang boleh: temuan `dikembalikan`, hilang `ditemukan`. Setelah itu BE mengarsipkan otomatis.
+### 6.1 `GET laporan/saya.php` 🔐
+Semua laporan milik pengguna, **termasuk** yang diarsipkan atau disembunyikan. Urut `dibuat_pada DESC, id_laporan DESC`. Tanpa paginasi (maks 100).
+Item = field item list (5.6) ditambah:
+```json
+{ "dibuat_pada": "2026-12-11 09:00:00", "is_disembunyikan": false, "is_diarsipkan": false,
+  "jumlah_klaim_menunggu": 1, "jumlah_temuan_terkait": 0,
+  "bisa_diubah": false, "bisa_dihapus": false, "status_aksi": null }
+```
+- `bisa_diubah` = `bisa_dihapus` = tidak diarsipkan ∧ tidak disembunyikan ∧ `status` `aktif`/`tersedia`.
+- `status_aksi`: `null` bila diarsipkan atau disembunyikan; `ditemukan` bila hilang ∧ `aktif`; `dikembalikan` bila temuan ∧ (`tersedia` ∨ (`dalam_proses_klaim` ∧ tidak ada klaim `menunggu`)); selain itu `null`.
+- `jumlah_temuan_terkait`: hanya untuk laporan hilang (temuan = 0); menghitung temuan bertaut yang tampil publik.
+
+### 6.2 `POST laporan/update.php` 🔐 pemilik
+`id_laporan` + field create (5.8) **tanpa** `jenis_laporan` dan `id_laporan_terkait` (keduanya tidak bisa diganti; bila dikirim, diabaikan). `foto` opsional: kosong = foto lama dipertahankan; bila diganti, file lama dihapus.
+**200** → `data: { "id_laporan": 12 }`.
+
+### 6.3 `POST laporan/update_status.php` 🔐 pemilik
+`id_laporan`, `status` (`dikembalikan` | `ditemukan`; nilai lain → 422 `errors.status`). Nilai harus sama dengan `status_aksi` saat itu, selain itu 409. Setelah sukses BE langsung mengarsipkan (`is_diarsipkan = 1`, `tanggal_arsip = NOW()`). **200** → `data: { "id_laporan", "status" }`.
+
+### 6.4 `POST laporan/delete.php` 🔐 pemilik
+`id_laporan`. Hapus permanen beserta klaimnya; file foto dan bukti klaim ikut dihapus. Menghapus laporan **hilang** yang punya temuan terkait hanya melepas tautan (`id_laporan_terkait = NULL`); laporan temuannya tetap ada. **200** → `data: null`.
+
+**Error 6.2–6.4** (semuanya dalam satu transaksi, `SELECT ... FOR UPDATE`): laporan tidak ada → 404; bukan pemilik → 403 (404 bila laporan itu disembunyikan/diarsipkan dan peminta bukan admin); aksi tidak diizinkan oleh aturan 6.1 → 409 `LAPORAN_NOT_AVAILABLE`.
+
+### 6.5 Bagian B dan C (masih garis besar)
+
+- Kelola laporan (`saya`, `update`, `update_status`, `delete`) sudah dirinci di bagian 6.1–6.4.
 - `klaim/putuskan.php` → `id_klaim`, `keputusan` (`diterima`|`ditolak`), `alasan_penolakan` (wajib bila ditolak, 10–300). Ditolak → laporan kembali `tersedia`. Diterima → laporan tetap `dalam_proses_klaim` sampai penemu menandai `dikembalikan`.
 - `klaim/bukti.php` → BE cek hak akses lalu `readfile()` dengan `Content-Type` yang benar.
 - `penyalahgunaan/create.php` → `id_laporan_target` **atau** `id_user_target`, `alasan` (10–500).
