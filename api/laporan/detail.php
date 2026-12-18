@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/../_lib/auth.php';
+require_once __DIR__ . '/../_lib/laporan.php';
 
 require_method('GET');
 
@@ -133,6 +133,7 @@ json_ok([
     'sudah_mengajukan_klaim' => $sudahKlaim,
     'sisa_kesempatan_klaim'  => $sisaKlaim,
     'bisa_menemukan'         => $bisaMenemukan,
+    'bisa_diubah'            => $isPemilik && laporan_boleh_diubah($row),
     'laporan_terkait'        => $laporanTerkait,
     'temuan_terkait'         => $temuanTerkait,
 ]);
