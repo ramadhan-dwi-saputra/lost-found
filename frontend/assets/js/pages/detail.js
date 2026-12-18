@@ -7,13 +7,16 @@
   function cta(d) {
     const note = (t) => LF.el('p', { class: 'field-hint', text: t });
     const btn = (label, attrs) => LF.el('button', Object.assign({ class: 'btn btn-primary btn-lg btn-block', type: 'button', text: label }, attrs));
+    const ownerBox = (t) => LF.el('div', {}, note(t), LF.el('div', { class: 'owner-actions' },
+      d.bisa_diubah ? LF.el('a', { class: 'btn', href: 'buat-laporan.html?edit=' + encodeURIComponent(d.id_laporan), text: 'Ubah Laporan' }) : null,
+      LF.el('a', { class: 'btn', href: 'laporan-saya.html', text: 'Kelola di Laporan Saya' })));
     if (d.jenis_laporan === 'hilang') {
-      if (d.is_pemilik) return note('Ini laporan Anda. Barang temuan yang menjawab laporan ini tampil di bagian bawah halaman.');
+      if (d.is_pemilik) return ownerBox('Ini laporan Anda. Barang temuan yang menjawab laporan ini tampil di bagian bawah halaman.');
       if (d.bisa_menemukan) return btn('Saya menemukan barang ini', { onclick: () => { location.href = 'buat-laporan.html?jenis=temuan&terkait=' + encodeURIComponent(d.id_laporan); } });
       if (!user && d.status === 'aktif') return btn('Masuk untuk melaporkan temuan', { onclick: LF.goLogin });
       return note('Laporan ini sudah tidak aktif.');
     }
-    if (d.is_pemilik) return note('Ini laporan Anda. Klaim dari orang lain akan masuk ke laporan ini.');
+    if (d.is_pemilik) return ownerBox('Ini laporan Anda. Klaim dari orang lain akan masuk ke laporan ini.');
     if (d.bisa_klaim) {
       return LF.el('div', {}, btn('Ajukan Klaim', { onclick: openClaim }),
         d.sisa_kesempatan_klaim != null ? note('Sisa kesempatan klaim pada laporan ini: ' + d.sisa_kesempatan_klaim) : null);

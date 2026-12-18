@@ -5,10 +5,49 @@
   await LF.fillKategori(form.elements.id_kategori, false);
 
   const qs = new URLSearchParams(location.search);
+  // Mode ubah: ?edit=ID. Jenis laporan dan tautan temuan tidak bisa diganti.
+  const editId = /^\d+$/.test(qs.get('edit') || '') ? qs.get('edit') : null;
+  let editJenis = null, fotoSaatIni = null;
+  const jenisNow = () => editJenis || form.elements.jenis_laporan.value;
+  async function startEdit() {
+    const host = LF.$('.form-narrow');
+    let d;
+    try { d = (await LF.api.get('laporan/detail.php', { id_laporan: editId })).data; }
+    catch (e) {
+      if (e.code === 'UNAUTHENTICATED') { LF.goLogin(); return false; }
+      LF.renderState(host, e.code === 'NOT_FOUND' ? 'Laporan tidak ditemukan' : 'Laporan gagal dimuat', e.message);
+      return false;
+    }
+    if (!d.is_pemilik || !d.bisa_diubah) {
+      host.replaceChildren(LF.el('div', { class: 'state', role: 'status' },
+        LF.el('strong', { text: 'Laporan ini tidak dapat diubah' }),
+        d.is_pemilik ? 'Laporan yang sedang diproses klaim, diarsipkan, atau disembunyikan admin tidak dapat diubah.' : 'Hanya pemilik laporan yang dapat mengubahnya.',
+        LF.el('div', {}, LF.el('br'), LF.el('a', { class: 'btn', href: 'laporan-saya.html', text: 'Kembali ke Laporan Saya' }))));
+      return false;
+    }
+    editJenis = d.jenis_laporan;
+    document.title = 'Ubah Laporan — Lost & Found';
+    LF.$('#page-title').textContent = 'Ubah Laporan';
+    LF.$('#page-lead').textContent = 'Perbarui data laporan Anda. Perubahan langsung tampil.';
+    LF.$('#submit').textContent = 'Simpan Perubahan';
+    LF.$('#grp-jenis').hidden = true;
+    form.querySelector('input[name="jenis_laporan"][value="' + d.jenis_laporan + '"]').checked = true;
+    form.elements.id_laporan.disabled = false; form.elements.id_laporan.value = d.id_laporan;
+    form.elements.nama_barang.value = d.nama_barang;
+    form.elements.id_kategori.value = d.id_kategori;
+    form.elements.deskripsi.value = d.deskripsi;
+    form.elements.lokasi.value = d.lokasi;
+    form.elements.tanggal_kejadian.value = String(d.tanggal_kejadian).slice(0, 10);
+    fotoSaatIni = LF.fotoSrc(d);
+    if (fotoSaatIni) { prev.src = fotoSaatIni; prev.hidden = false; LF.$('#hint-foto').hidden = false; }
+    return true;
+  }
   const jenis = qs.get('jenis');
   // Mode "Saya menemukan barang ini": laporan temuan ditautkan ke laporan hilang orang lain.
   const terkaitId = /^\d+$/.test(qs.get('terkait') || '') ? qs.get('terkait') : null;
-  if (terkaitId) {
+  if (editId) {
+    if (!(await startEdit())) return;
+  } else if (terkaitId) {
     const banner = LF.$('#terkait-banner');
     try {
       const { data: d } = await LF.api.get('laporan/detail.php', { id_laporan: terkaitId });
@@ -41,7 +80,7 @@
   form.elements.tanggal_kejadian.max = today;
 
   const syncLabels = () => {
-    const temuan = form.elements.jenis_laporan.value === 'temuan';
+    const temuan = jenisNow() === 'temuan';
     LF.$('#lbl-tanggal').textContent = temuan ? 'Tanggal ditemukan' : 'Tanggal hilang';
     LF.$('#hint-deskripsi').hidden = !temuan;
   };
@@ -53,7 +92,9 @@
     if (objUrl) URL.revokeObjectURL(objUrl);
     const f = e.target.files[0];
     prev.hidden = !f;
-    if (f && window.APP_CONFIG.ALLOWED_IMAGE.includes(f.type)) { objUrl = URL.createObjectURL(f); prev.src = objUrl; } else prev.hidden = true;
+    if (f && window.APP_CONFIG.ALLOWED_IMAGE.includes(f.type)) { objUrl = URL.createObjectURL(f); prev.src = objUrl; }
+    else if (fotoSaatIni) { prev.src = fotoSaatIni; prev.hidden = false; }   // mode ubah: kembali ke foto lama
+    else prev.hidden = true;
   });
 
   form.addEventListener('submit', async (e) => {
@@ -70,7 +111,7 @@
     if (Object.keys(errors).length) return LF.showErrors(form, errors);
     const btn = LF.$('#submit'); LF.setBusy(btn, true, 'Mengirim…');
     try {
-      const { data } = await LF.api.post('laporan/create.php', LF.formData(form));
+      const { data } = await LF.api.post(editId ? 'laporan/update.php' : 'laporan/create.php', LF.formData(form));
       location.href = 'detail.html?id=' + encodeURIComponent(data.id_laporan);
     } catch (err) {
       if (err.code === 'UNAUTHENTICATED') return LF.goLogin();

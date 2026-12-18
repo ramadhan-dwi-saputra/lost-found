@@ -1,6 +1,7 @@
 (async function () {
   const user = await LF.initPage();
   if (!user) return LF.goLogin();
+  LF.accountTabs(user, 'profil');
   const form = LF.$('#profil-form');
 
   try {

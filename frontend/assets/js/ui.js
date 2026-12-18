@@ -81,13 +81,53 @@
       el('nav', { class: 'nav-links', 'aria-label': 'Navigasi utama' },
         el('a', { href: 'laporan.html?jenis=hilang', 'aria-current': cur('hilang'), text: 'Barang Hilang' }),
         el('a', { href: 'laporan.html?jenis=temuan', 'aria-current': cur('temuan'), text: 'Barang Temuan' })),
-      el('div', { class: 'nav-actions' }, ...(user ? [
-        el('a', { class: 'nav-user', href: 'profil.html', title: 'Profil saya', text: user.nama }),
-        el('button', { class: 'btn', type: 'button', text: 'Keluar', async onclick() {
-          try { await LF.api.post('auth/logout.php'); } catch (e) { /* tetap keluar di sisi FE */ }
-          LF.resetUser(); location.href = 'index.html';
-        } }),
-      ] : [el('a', { class: 'btn', href: 'login.html' + (page === 'login.html' ? '' : '?next=' + encodeURIComponent(hereUrl())), text: 'Login' })])));
+      el('div', { class: 'nav-actions' }, ...(user ? [userMenu(user, page)] : [el('a', { class: 'btn', href: 'login.html' + (page === 'login.html' ? '' : '?next=' + encodeURIComponent(hereUrl())), text: 'Login' })])));
+  }
+
+  /* Menu akun (dropdown). Tautan Klaim dan Panel Admin ditambahkan bersama halamannya. */
+  function userMenu(user, page) {
+    const link = (href, text) => el('a', { href, text, 'aria-current': page === href ? 'page' : null });
+    const menu = el('div', { class: 'menu', id: 'user-menu', hidden: true },
+      user.role === 'admin' ? null : link('laporan-saya.html', 'Laporan Saya'),
+      link('profil.html', 'Profil'),
+      el('button', { type: 'button', class: 'menu-logout', text: 'Keluar', async onclick() {
+        try { await LF.api.post('auth/logout.php'); } catch (e) { /* tetap keluar di sisi FE */ }
+        LF.resetUser(); location.href = 'index.html';
+      } }));
+    const btn = el('button', { class: 'nav-user', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'user-menu',
+      title: 'Menu akun', text: user.nama, onclick() { setOpen(menu.hidden); } });
+    const wrap = el('div', { class: 'nav-menu' }, btn, menu);
+    function setOpen(open) { menu.hidden = !open; btn.setAttribute('aria-expanded', String(open)); }
+    document.addEventListener('click', (e) => { if (!wrap.contains(e.target)) setOpen(false); });
+    wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { setOpen(false); btn.focus(); } });
+    return wrap;
+  }
+
+  /* Tab akun di halaman Laporan Saya dan Profil (admin tidak punya Laporan Saya, jadi disembunyikan). */
+  function accountTabs(user, active) {
+    const host = $('#account-tabs'); if (!host) return;
+    if (user.role === 'admin') { host.hidden = true; return; }
+    const tab = (key, href, text) => el('a', { href, text, 'aria-current': key === active ? 'page' : null });
+    host.className = 'account-tabs';
+    host.replaceChildren(tab('laporan-saya', 'laporan-saya.html', 'Laporan Saya'), tab('profil', 'profil.html', 'Profil'));
+  }
+
+  /* Dialog konfirmasi. Mengembalikan Promise<boolean>. */
+  function confirmBox({ title, text, ok, cancel, danger }) {
+    return new Promise((resolve) => {
+      const okBtn = el('button', { class: 'btn ' + (danger ? 'btn-danger' : 'btn-primary'), type: 'button', text: ok || 'Ya' });
+      const noBtn = el('button', { class: 'btn', type: 'button', text: cancel || 'Batal' });
+      const dlg = el('dialog', { 'aria-labelledby': 'confirm-title' },
+        el('h2', { id: 'confirm-title', text: title }),
+        el('p', { class: 'field-hint', style: 'margin-bottom:20px', text }),
+        el('div', { class: 'dialog-actions' }, noBtn, okBtn));
+      const done = (v) => { if (dlg.open) dlg.close(); dlg.remove(); resolve(v); };
+      okBtn.addEventListener('click', () => done(true));
+      noBtn.addEventListener('click', () => done(false));
+      dlg.addEventListener('cancel', (e) => { e.preventDefault(); done(false); });
+      document.body.append(dlg); dlg.showModal();
+      (danger ? noBtn : okBtn).focus();
+    });
   }
 
   /* Toast */
@@ -173,6 +213,6 @@
   async function initPage() { const u = await LF.getUser(); renderHeader(u); return u; }
 
   Object.assign(LF, { $, el, svg, ICON_CAMERA, ICON_LOCK, STATUS_LABEL, formatTanggal, fotoSrc, statusBadge, jenisBadge, media,
-    laporanCard, renderSkeleton, renderState, safeNext, hereUrl, goLogin, renderHeader, toast, clearErrors, showErrors,
+    laporanCard, accountTabs, confirmBox, renderSkeleton, renderState, safeNext, hereUrl, goLogin, renderHeader, toast, clearErrors, showErrors,
     validate, formData, setBusy, fillKategori, debounce, pwToggle, normalizeWa, waLocal, WA_MSG, initPage });
 })();

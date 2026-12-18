@@ -13,12 +13,13 @@
 <header id="site-header"></header>
 <main>
   <div class="form-narrow">
-    <h1>Buat Laporan</h1>
-    <p class="lead">Laporan langsung tayang setelah dikirim.</p>
+    <h1 id="page-title">Buat Laporan</h1>
+    <p class="lead" id="page-lead">Laporan langsung tayang setelah dikirim.</p>
     <form id="report-form" novalidate>
       <div class="form-error" role="alert" hidden></div>
       <div class="banner" id="terkait-banner" hidden></div>
       <input type="hidden" name="id_laporan_terkait" disabled>
+      <input type="hidden" name="id_laporan" disabled>
       <div class="field" id="grp-jenis">
         <span class="label" id="lbl-jenis">Jenis laporan</span>
         <div class="seg" role="radiogroup" aria-labelledby="lbl-jenis">
@@ -56,6 +57,7 @@
       <div class="field">
         <label for="foto">Foto barang (opsional · JPG, PNG, WebP · maks. 2 MB)</label>
         <input class="input" id="foto" name="foto" type="file" accept="image/jpeg,image/png,image/webp">
+        <p class="field-hint" id="hint-foto" hidden>Foto saat ini ditampilkan di bawah. Pilih file baru untuk menggantinya, atau biarkan kosong untuk mempertahankannya.</p>
         <img class="preview" id="preview" alt="Pratinjau foto" hidden>
         <p class="field-error"></p>
       </div>

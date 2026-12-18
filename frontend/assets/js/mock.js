@@ -18,6 +18,7 @@
   const mk = (id, jenis, nama, lokasi, tgl, status, idk, uid, desk) => ({
     id_laporan: id, id_user: uid, jenis_laporan: jenis, nama_barang: nama, lokasi, tanggal_kejadian: tgl, status,
     id_kategori: idk, id_laporan_terkait: null, deskripsi: desk, foto_url: null, dibuat_pada: tgl + ' 09:00:00',
+    is_disembunyikan: false, is_diarsipkan: false,
   });
   const laporan = [
     mk(1, 'temuan', 'Dompet Kulit Cokelat', 'J1519', '2026-12-10', 'tersedia', 1, 3, 'Dompet kulit warna cokelat tua, ditemukan di meja dosen. Isi dompet belum diperiksa oleh penemu.'),
@@ -31,6 +32,11 @@
     mk(9, 'temuan', 'Payung Hitam Lipat', 'Kantin', '2026-11-04', 'tersedia', 7, 3, 'Payung lipat hitam ditemukan di dekat kantin. Menjawab laporan hilang Payung Lipat.'),
   ];
   laporan[8].id_laporan_terkait = 6;
+  // Contoh status terkunci milik Adhan: disembunyikan admin, dan sudah diarsipkan (ditandai dikembalikan).
+  laporan.push(mk(10, 'hilang', 'Kacamata Hitam', 'Aula', '2026-12-01', 'aktif', 7, 1, 'Kacamata hitam bingkai tebal, hilang setelah acara seminar.'));
+  laporan[9].is_disembunyikan = true;
+  laporan.push(mk(11, 'temuan', 'Kartu Parkir', 'Gerbang Utama', '2026-11-12', 'dikembalikan', 5, 1, 'Kartu parkir ditemukan di dekat portal dan sudah diserahkan ke pemiliknya.'));
+  laporan[10].is_diarsipkan = true;
   // Riwayat klaim ditolak (contoh batas 3 klaim): Adhan 3x ditolak di laporan 4, 1x di laporan 5.
   const tolak = (idLap, idUser) => ({ id_klaim: 0, id_laporan: idLap, id_pengklaim: idUser, status_klaim: 'ditolak' });
   const klaim = [tolak(4, 1), tolak(4, 1), tolak(4, 1), tolak(5, 1)];
@@ -63,6 +69,20 @@
     tanggal_kejadian: l.tanggal_kejadian, status: l.status, foto_url: l.foto_url,
     id_kategori: l.id_kategori, nama_kategori: kat(l.id_kategori).nama_kategori,
   });
+  // Aturan kelola laporan (sama dengan KESEPAKATAN-FE-BE bagian 6.1)
+  const canEdit = (l) => !l.is_diarsipkan && !l.is_disembunyikan && ['aktif', 'tersedia'].includes(l.status);
+  const menunggu = (l) => klaim.filter((k) => k.id_laporan === l.id_laporan && k.status_klaim === 'menunggu').length;
+  const statusAksi = (l) => {
+    if (l.is_diarsipkan || l.is_disembunyikan) return null;
+    if (l.jenis_laporan === 'hilang') return l.status === 'aktif' ? 'ditemukan' : null;
+    return l.status === 'tersedia' || (l.status === 'dalam_proses_klaim' && menunggu(l) === 0) ? 'dikembalikan' : null;
+  };
+  const ownReport = (id) => {
+    const u = needLogin(), l = laporan.find((x) => x.id_laporan === Number(id));
+    if (!l || ((l.is_disembunyikan || l.is_diarsipkan) && l.id_user !== u.id_user && u.role !== 'admin')) fail(404, 'NOT_FOUND', 'Laporan tidak ditemukan.');
+    if (l.id_user !== u.id_user) fail(403, 'FORBIDDEN', 'Anda bukan pemilik laporan ini.');
+    return l;
+  };
   const imgErr = (f) => (f && f.size > 2 * 1024 * 1024 ? 'Ukuran file maksimal 2 MB.' : null);
 
   const routes = {
@@ -102,7 +122,7 @@
       if (sampai && !isDate(sampai)) errs.tanggal_sampai = 'Format tanggal akhir harus YYYY-MM-DD.';
       if (!Object.keys(errs).length && dari && sampai && dari > sampai) errs.tanggal_sampai = 'Tanggal akhir tidak boleh sebelum tanggal awal.';
       if (Object.keys(errs).length) fail(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', errs);
-      let rows = laporan.filter((l) =>
+      let rows = laporan.filter((l) => !l.is_disembunyikan && !l.is_diarsipkan &&
         (!p.jenis || l.jenis_laporan === p.jenis) && (!p.id_kategori || l.id_kategori === Number(p.id_kategori)) &&
         (!q || l.nama_barang.toLowerCase().includes(q)) && (!lok || l.lokasi.toLowerCase().includes(lok)) &&
         (!dari || l.tanggal_kejadian >= dari) && (!sampai || l.tanggal_kejadian <= sampai));
@@ -116,16 +136,18 @@
       if (!l) fail(404, 'NOT_FOUND', 'Laporan tidak ditemukan.');
       const u = sessUser();
       const isPemilik = !!u && u.id_user === l.id_user;
+      if ((l.is_disembunyikan || l.is_diarsipkan) && !isPemilik && !(u && u.role === 'admin')) fail(404, 'NOT_FOUND', 'Laporan tidak ditemukan.');
       const sudah = !!u && klaim.some((k) => k.id_laporan === l.id_laporan && k.id_pengklaim === u.id_user && k.status_klaim === 'menunggu');
       const jumlah = u ? klaim.filter((k) => k.id_laporan === l.id_laporan && k.id_pengklaim === u.id_user).length : 0;
       const sisa = u && !isPemilik && l.jenis_laporan === 'temuan' ? Math.max(0, MAX_KLAIM - jumlah) : null;
-      const terkait = l.jenis_laporan === 'temuan' && l.id_laporan_terkait ? laporan.find((x) => x.id_laporan === l.id_laporan_terkait) : null;
+      const terkait = l.jenis_laporan === 'temuan' && l.id_laporan_terkait ? laporan.find((x) => x.id_laporan === l.id_laporan_terkait && !x.is_disembunyikan && !x.is_diarsipkan) : null;
       return ok({ ...item(l), deskripsi: l.deskripsi, dibuat_pada: l.dibuat_pada, pelapor_nama: users.find((x) => x.id_user === l.id_user).nama,
         is_pemilik: isPemilik, sudah_mengajukan_klaim: sudah, sisa_kesempatan_klaim: sisa,
         bisa_klaim: !!u && !isPemilik && l.jenis_laporan === 'temuan' && l.status === 'tersedia' && !sudah && sisa > 0,
         bisa_menemukan: !!u && !isPemilik && l.jenis_laporan === 'hilang' && l.status === 'aktif',
+        bisa_diubah: isPemilik && canEdit(l),
         laporan_terkait: terkait ? { id_laporan: terkait.id_laporan, nama_barang: terkait.nama_barang } : null,
-        temuan_terkait: l.jenis_laporan === 'hilang' ? laporan.filter((x) => x.id_laporan_terkait === l.id_laporan).map(item) : [] });
+        temuan_terkait: l.jenis_laporan === 'hilang' ? laporan.filter((x) => x.id_laporan_terkait === l.id_laporan && !x.is_disembunyikan && !x.is_diarsipkan).map(item) : [] });
     },
     'POST laporan/create.php': (p, b) => {
       const u = needLogin(), e = {};
@@ -147,6 +169,45 @@
       l.dibuat_pada = new Date().toISOString().slice(0, 10) + ' 23:59:59';
       laporan.push(l);
       return ok({ id_laporan: l.id_laporan }, 'Laporan berhasil dibuat.');
+    },
+    'GET laporan/saya.php': () => {
+      const u = needLogin();
+      const rows = laporan.filter((l) => l.id_user === u.id_user)
+        .sort((a, b) => b.dibuat_pada.localeCompare(a.dibuat_pada) || b.id_laporan - a.id_laporan);
+      return ok(rows.map((l) => ({ ...item(l), dibuat_pada: l.dibuat_pada, is_disembunyikan: l.is_disembunyikan, is_diarsipkan: l.is_diarsipkan,
+        jumlah_klaim_menunggu: menunggu(l),
+        jumlah_temuan_terkait: l.jenis_laporan === 'hilang' ? laporan.filter((x) => x.id_laporan_terkait === l.id_laporan && !x.is_disembunyikan && !x.is_diarsipkan).length : 0,
+        bisa_diubah: canEdit(l), bisa_dihapus: canEdit(l), status_aksi: statusAksi(l) })));
+    },
+    // Catatan mock: perubahan hanya hidup selama halaman tidak dimuat ulang; foto baru tidak disimpan.
+    'POST laporan/update.php': (p, b) => {
+      const l = ownReport(b.id_laporan), e = {};
+      if (!canEdit(l)) fail(409, 'LAPORAN_NOT_AVAILABLE', 'Laporan ini sudah tidak dapat diubah.');
+      const len = (v) => String(v || '').trim().length;
+      if (len(b.nama_barang) < 3 || len(b.nama_barang) > 100) e.nama_barang = 'Nama barang harus 3–100 karakter.';
+      if (!kat(b.id_kategori)) e.id_kategori = 'Kategori tidak valid.';
+      if (len(b.deskripsi) < 10 || len(b.deskripsi) > 1000) e.deskripsi = 'Deskripsi harus 10–1000 karakter.';
+      if (len(b.lokasi) < 3 || len(b.lokasi) > 100) e.lokasi = 'Lokasi harus 3–100 karakter.';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.tanggal_kejadian || ''))) e.tanggal_kejadian = 'Format tanggal harus YYYY-MM-DD.';
+      if (imgErr(b.foto)) e.foto = imgErr(b.foto);
+      if (Object.keys(e).length) fail(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', e);
+      Object.assign(l, { nama_barang: String(b.nama_barang).trim(), id_kategori: Number(b.id_kategori), deskripsi: String(b.deskripsi).trim(),
+        lokasi: String(b.lokasi).trim(), tanggal_kejadian: b.tanggal_kejadian });
+      return ok({ id_laporan: l.id_laporan }, 'Laporan berhasil diperbarui.');
+    },
+    'POST laporan/update_status.php': (p, b) => {
+      if (!['dikembalikan', 'ditemukan'].includes(b.status)) fail(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', { status: 'Status harus dikembalikan atau ditemukan.' });
+      const l = ownReport(b.id_laporan);
+      if (statusAksi(l) !== b.status) fail(409, 'LAPORAN_NOT_AVAILABLE', 'Status laporan ini tidak dapat diubah ke pilihan tersebut.');
+      l.status = b.status; l.is_diarsipkan = true;
+      return ok({ id_laporan: l.id_laporan, status: l.status }, 'Status laporan diperbarui dan laporan diarsipkan.');
+    },
+    'POST laporan/delete.php': (p, b) => {
+      const l = ownReport(b.id_laporan);
+      if (!canEdit(l)) fail(409, 'LAPORAN_NOT_AVAILABLE', 'Laporan ini sudah tidak dapat dihapus.');
+      laporan.filter((x) => x.id_laporan_terkait === l.id_laporan).forEach((x) => { x.id_laporan_terkait = null; });
+      laporan.splice(laporan.indexOf(l), 1);
+      return ok(null, 'Laporan berhasil dihapus.');
     },
     'POST klaim/create.php': (p, b) => {
       const u = needLogin();
