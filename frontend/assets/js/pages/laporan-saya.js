@@ -13,7 +13,7 @@
   function lockNote(r) {
     if (r.is_disembunyikan) return ['lock-note', 'Laporan ini disembunyikan oleh admin, sehingga tidak tampil publik dan tidak dapat diubah, dihapus, atau ditandai selesai.'];
     if (r.is_diarsipkan) return ['lock-note lock-note-info', 'Laporan ini sudah selesai dan diarsipkan, jadi tidak dapat diubah atau dihapus.'];
-    if (r.status === 'dalam_proses_klaim' && r.jumlah_klaim_menunggu > 0) return ['lock-note', 'Ada klaim yang menunggu keputusan. Laporan tidak dapat diubah atau dihapus selama proses klaim.'];
+    if (r.status === 'dalam_proses_klaim' && r.jumlah_klaim_menunggu > 0) return ['lock-note', 'Ada klaim yang menunggu keputusan Anda di Klaim Masuk. Laporan tidak dapat diubah atau dihapus selama proses klaim.'];
     if (r.status === 'dalam_proses_klaim') return ['lock-note lock-note-info', 'Klaim sudah diterima. Tandai sudah dikembalikan setelah barang diserahkan.'];
     return null;
   }
@@ -32,7 +32,10 @@
     const badges = [LF.jenisBadge(r.jenis_laporan), LF.statusBadge(r.status)];
     if (r.is_diarsipkan) badges.push(LF.el('span', { class: 'badge badge-muted', text: 'Diarsipkan' }));
     if (r.is_disembunyikan) badges.push(LF.el('span', { class: 'badge badge-warn', text: 'Disembunyikan admin' }));
-    if (r.jumlah_klaim_menunggu > 0) badges.push(LF.el('span', { class: 'badge badge-warn', text: r.jumlah_klaim_menunggu + ' klaim menunggu' }));
+    if (r.jumlah_klaim_menunggu > 0) {
+      badges.push(LF.el('a', { class: 'badge badge-warn', href: 'klaim-masuk.html?laporan=' + encodeURIComponent(r.id_laporan),
+        title: 'Lihat klaim pada laporan ini', text: r.jumlah_klaim_menunggu + ' klaim menunggu' }));
+    }
     if (r.jumlah_temuan_terkait > 0) {
       badges.push(LF.el('a', { class: 'badge', href: 'detail.html?id=' + encodeURIComponent(r.id_laporan),
         title: 'Lihat barang temuan yang menjawab laporan ini', text: r.jumlah_temuan_terkait + ' temuan terkait' }));
@@ -93,4 +96,6 @@
 
   LF.renderSkeleton(host, 3);
   load();
+  // Jumlah klaim menunggu bisa berubah saat halaman terbuka: segarkan ketika tab kembali aktif (tidak saat dialog terbuka).
+  window.addEventListener('focus', () => { if (!document.querySelector('dialog[open]')) load(); });
 })();

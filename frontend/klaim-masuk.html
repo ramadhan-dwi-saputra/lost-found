@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="assets/css/style.css">
+<title>Klaim Masuk — Lost &amp; Found</title>
+</head>
+<body>
+<header id="site-header"></header>
+<main class="container">
+  <nav id="account-tabs" aria-label="Akun"></nav>
+  <div class="page-head">
+    <h1>Klaim Masuk</h1>
+    <p class="lead">Klaim dari orang lain pada barang temuan yang Anda laporkan. Foto bukti bersifat privat dan hanya terlihat oleh Anda dan pengklaim.</p>
+  </div>
+  <div id="klaim-list" aria-live="polite"></div>
+</main>
+<dialog id="reject-dialog" aria-labelledby="reject-title">
+  <form id="reject-form" novalidate>
+    <h2 id="reject-title">Tolak klaim</h2>
+    <p class="field-hint" style="margin-bottom:20px">Laporan akan dibuka kembali agar orang lain bisa mengajukan klaim. Alasan ini ditampilkan kepada pengklaim.</p>
+    <div class="form-error" role="alert" hidden></div>
+    <input type="hidden" name="id_klaim">
+    <div class="field">
+      <label for="alasan_penolakan">Alasan penolakan</label>
+      <textarea class="textarea" id="alasan_penolakan" name="alasan_penolakan" maxlength="300" required></textarea>
+      <p class="field-hint">10–300 karakter.</p>
+      <p class="field-error"></p>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn" type="button" id="reject-cancel">Batal</button>
+      <button class="btn btn-danger" type="submit" id="reject-submit">Tolak Klaim</button>
+    </div>
+  </form>
+</dialog>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/mock.js"></script>
+<script src="assets/js/ui.js"></script>
+<script src="assets/js/pages/klaim-masuk.js"></script>
+</body>
+</html>

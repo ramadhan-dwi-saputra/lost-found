@@ -37,11 +37,36 @@
   laporan[9].is_disembunyikan = true;
   laporan.push(mk(11, 'temuan', 'Kartu Parkir', 'Gerbang Utama', '2026-11-12', 'dikembalikan', 5, 1, 'Kartu parkir ditemukan di dekat portal dan sudah diserahkan ke pemiliknya.'));
   laporan[10].is_diarsipkan = true;
-  // Riwayat klaim ditolak (contoh batas 3 klaim): Adhan 3x ditolak di laporan 4, 1x di laporan 5.
-  const tolak = (idLap, idUser) => ({ id_klaim: 0, id_laporan: idLap, id_pengklaim: idUser, status_klaim: 'ditolak' });
-  const klaim = [tolak(4, 1), tolak(4, 1), tolak(4, 1), tolak(5, 1)];
+  // Riwayat klaim. Adhan: 3x ditolak di laporan 4, 1x di laporan 5, 1x diterima di laporan 3 (milik Rani).
+  // Rani: 1x diterima di laporan 11 (milik Adhan, sudah diarsipkan).
+  const BUKTI_MOCK = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="220"><rect width="320" height="220" fill="#ccfbf1"/><text x="160" y="116" font-family="sans-serif" font-size="18" text-anchor="middle" fill="#0f766e">Foto bukti (mock)</text></svg>');
+  const ALASAN_MOCK = 'Ciri yang disebutkan tidak cocok dengan barang.';
+  const kl = (id, idLap, idUser, status, dibuat, putus) => ({
+    id_klaim: id, id_laporan: idLap, id_pengklaim: idUser, status_klaim: status,
+    deskripsi_klaim: 'Ada goresan kecil di sudut barang dan ada stiker di bagian dalam.', bukti_url: BUKTI_MOCK,
+    alasan_penolakan: status === 'ditolak' ? ALASAN_MOCK : null, dibuat_pada: dibuat, diputuskan_pada: putus || null,
+  });
+  const klaim = [
+    kl(1, 4, 1, 'ditolak', '2026-11-12 10:00:00', '2026-11-12 12:00:00'),
+    kl(2, 4, 1, 'ditolak', '2026-11-14 10:00:00', '2026-11-14 12:00:00'),
+    kl(3, 4, 1, 'ditolak', '2026-11-16 10:00:00', '2026-11-16 12:00:00'),
+    kl(4, 5, 1, 'ditolak', '2026-11-10 10:00:00', '2026-11-10 12:00:00'),
+    kl(5, 3, 1, 'diterima', '2026-11-22 09:00:00', '2026-11-23 09:00:00'),
+    kl(6, 11, 3, 'diterima', '2026-11-13 09:00:00', '2026-11-13 15:00:00'),
+  ];
   const MAX_KLAIM = 3;
   let seqLaporan = laporan.length, seqKlaim = klaim.length, seqUser = users.length;
+  // Aturan klaim (sama dengan KESEPAKATAN-FE-BE.md 6.5-6.8; kontak dihitung seperti BE)
+  const now = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
+  const kontakDari = (k, l, lawan) => {
+    if (k.status_klaim !== 'diterima') return ['tidak_berlaku', null];
+    if (l.is_diarsipkan) return ['diarsipkan', null];
+    if (l.is_disembunyikan) return ['disembunyikan', null];
+    if (!lawan.no_wa) return ['belum_diisi', null];
+    return ['tersedia', lawan.no_wa];
+  };
+  const byId = (id) => users.find((x) => x.id_user === id);
+  const laporanDari = (k) => laporan.find((l) => l.id_laporan === k.id_laporan);
   const waNorm = (raw) => {
     let d = String(raw || '').replace(/[\s\-().]/g, '');
     if (d.startsWith('+')) d = d.slice(1);
@@ -206,8 +231,54 @@
       const l = ownReport(b.id_laporan);
       if (!canEdit(l)) fail(409, 'LAPORAN_NOT_AVAILABLE', 'Laporan ini sudah tidak dapat dihapus.');
       laporan.filter((x) => x.id_laporan_terkait === l.id_laporan).forEach((x) => { x.id_laporan_terkait = null; });
+      for (let i = klaim.length - 1; i >= 0; i--) if (klaim[i].id_laporan === l.id_laporan) klaim.splice(i, 1);
       laporan.splice(laporan.indexOf(l), 1);
       return ok(null, 'Laporan berhasil dihapus.');
+    },
+    'GET klaim/masuk.php': () => {
+      const u = needLogin();
+      const rows = klaim.filter((k) => { const l = laporanDari(k); return l && l.id_user === u.id_user && l.jenis_laporan === 'temuan'; })
+        .sort((a, b) => (b.status_klaim === 'menunggu') - (a.status_klaim === 'menunggu') || b.dibuat_pada.localeCompare(a.dibuat_pada) || b.id_klaim - a.id_klaim)
+        .slice(0, 100);
+      return ok(rows.map((k) => {
+        const l = laporanDari(k), peng = byId(k.id_pengklaim), [ks, wa] = kontakDari(k, l, peng);
+        return { id_klaim: k.id_klaim, id_laporan: l.id_laporan, nama_barang: l.nama_barang, nama_pengklaim: peng.nama,
+          deskripsi_klaim: k.deskripsi_klaim, bukti_url: k.bukti_url, status_klaim: k.status_klaim, alasan_penolakan: k.alasan_penolakan,
+          dibuat_pada: k.dibuat_pada, diputuskan_pada: k.diputuskan_pada,
+          bisa_diputuskan: k.status_klaim === 'menunggu' && !l.is_disembunyikan, kontak_status: ks, no_wa_pengklaim: wa };
+      }), 'Daftar klaim masuk.');
+    },
+    'GET klaim/saya.php': () => {
+      const u = needLogin();
+      const rows = klaim.filter((k) => k.id_pengklaim === u.id_user)
+        .sort((a, b) => b.dibuat_pada.localeCompare(a.dibuat_pada) || b.id_klaim - a.id_klaim).slice(0, 100);
+      return ok(rows.map((k) => {
+        const l = laporanDari(k), [ks, wa] = kontakDari(k, l, byId(l.id_user));
+        return { id_klaim: k.id_klaim, id_laporan: l.id_laporan, nama_barang: l.nama_barang, status_klaim: k.status_klaim,
+          alasan_penolakan: k.alasan_penolakan, dibuat_pada: k.dibuat_pada, diputuskan_pada: k.diputuskan_pada,
+          kontak_status: ks, no_wa_penemu: wa };
+      }), 'Daftar klaim saya.');
+    },
+    'POST klaim/putuskan.php': (p, b) => {
+      const u = needLogin(), e = {};
+      const id = Number(b.id_klaim), alasan = String(b.alasan_penolakan || '').trim();
+      if (!(id > 0)) e.id_klaim = 'Klaim tidak valid.';
+      if (!['diterima', 'ditolak'].includes(b.keputusan)) e.keputusan = 'Keputusan harus diterima atau ditolak.';
+      else if (b.keputusan === 'ditolak' && (alasan.length < 10 || alasan.length > 300)) e.alasan_penolakan = 'Alasan penolakan harus 10–300 karakter.';
+      if (Object.keys(e).length) fail(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', e);
+      const k = klaim.find((x) => x.id_klaim === id);
+      if (!k) fail(404, 'NOT_FOUND', 'Klaim tidak ditemukan.');
+      const l = laporanDari(k);
+      if (l.id_user !== u.id_user) {
+        if (u.role !== 'admin' && (l.is_disembunyikan || l.is_diarsipkan)) fail(404, 'NOT_FOUND', 'Laporan tidak ditemukan.');
+        fail(403, 'FORBIDDEN', 'Anda bukan pemilik laporan ini.');
+      }
+      if (l.is_disembunyikan) fail(409, 'LAPORAN_NOT_AVAILABLE', 'Laporan ini sedang disembunyikan admin, klaim belum dapat diputuskan.');
+      if (k.status_klaim !== 'menunggu' || l.status !== 'dalam_proses_klaim') fail(409, 'LAPORAN_NOT_AVAILABLE', 'Klaim ini sudah diputuskan atau tidak lagi dapat diputuskan.');
+      k.status_klaim = b.keputusan; k.diputuskan_pada = now();
+      k.alasan_penolakan = b.keputusan === 'ditolak' ? alasan : null;
+      if (b.keputusan === 'ditolak') l.status = 'tersedia';
+      return ok({ id_klaim: k.id_klaim, status_klaim: k.status_klaim }, b.keputusan === 'diterima' ? 'Klaim diterima.' : 'Klaim ditolak.');
     },
     'POST klaim/create.php': (p, b) => {
       const u = needLogin();
@@ -217,7 +288,8 @@
       if (l.status !== 'tersedia') fail(409, 'LAPORAN_NOT_AVAILABLE', 'Laporan ini sedang dalam proses klaim atau sudah ditutup.');
       if (klaim.filter((k) => k.id_laporan === l.id_laporan && k.id_pengklaim === u.id_user).length >= MAX_KLAIM) fail(403, 'CLAIM_LIMIT_REACHED', 'Batas klaim tercapai: Anda sudah mengajukan klaim ' + MAX_KLAIM + ' kali pada laporan ini.');
       if (imgErr(b.bukti_klaim)) fail(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', { bukti_klaim: imgErr(b.bukti_klaim) });
-      klaim.push({ id_klaim: ++seqKlaim, id_laporan: l.id_laporan, id_pengklaim: u.id_user, status_klaim: 'menunggu' });
+      klaim.push({ id_klaim: ++seqKlaim, id_laporan: l.id_laporan, id_pengklaim: u.id_user, status_klaim: 'menunggu',
+        deskripsi_klaim: String(b.deskripsi_klaim || ''), bukti_url: BUKTI_MOCK, alasan_penolakan: null, dibuat_pada: now(), diputuskan_pada: null });
       l.status = 'dalam_proses_klaim';
       return ok({ id_klaim: seqKlaim, status_klaim: 'menunggu' }, 'Klaim berhasil diajukan.');
     },

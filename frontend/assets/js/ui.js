@@ -23,6 +23,7 @@
 
   const STATUS_LABEL = { aktif: 'Aktif', tersedia: 'Tersedia', dalam_proses_klaim: 'Dalam Proses Klaim', dikembalikan: 'Dikembalikan', ditemukan: 'Ditemukan', ditutup: 'Ditutup' };
   const JENIS_LABEL = { hilang: 'Hilang', temuan: 'Temuan' };
+  const KLAIM_LABEL = { menunggu: 'Menunggu', diterima: 'Diterima', ditolak: 'Ditolak' };
 
   function formatTanggal(v) {
     if (!v) return '';
@@ -31,6 +32,7 @@
   }
   const fotoSrc = (item) => (item.foto_url ? cfg.ASSET_BASE + item.foto_url : null);
   const statusBadge = (s, big) => el('span', { class: 'badge' + (s === 'dalam_proses_klaim' ? ' badge-warn' : s === 'ditutup' ? ' badge-muted' : '') + (big ? ' badge-lg' : ''), text: STATUS_LABEL[s] || s });
+  const klaimBadge = (s) => el('span', { class: 'badge' + (s === 'menunggu' ? ' badge-warn' : s === 'ditolak' ? ' badge-muted' : ''), text: KLAIM_LABEL[s] || s });
   const jenisBadge = (j, big) => el('span', { class: 'badge' + (big ? ' badge-lg' : ''), text: JENIS_LABEL[j] || j });
 
   function media(item) {
@@ -68,6 +70,21 @@
   const waLocal = (n) => (n && String(n).startsWith('62') ? '0' + String(n).slice(2) : n || '');
   const WA_MSG = 'Nomor WhatsApp tidak valid. Contoh: 081234567890.';
 
+  /* Klaim. bukti_url dari API = URL endpoint relatif terhadap API_BASE (di mock: data URI). */
+  const buktiSrc = (u) => (/^data:/.test(u) ? u : cfg.API_BASE + u);
+  const waLink = (no) => el('a', { href: 'https://wa.me/' + String(no).replace(/\D/g, ''), target: '_blank', rel: 'noopener', text: waLocal(no) });
+  /* Kotak kontak WhatsApp dari kontak_status yang dihitung BE (jangan menebak dari null). siapa: 'pengklaim' | 'penemu'. */
+  function kontakNote(k, siapa) {
+    const no = siapa === 'penemu' ? k.no_wa_penemu : k.no_wa_pengklaim;
+    switch (k.kontak_status) {
+      case 'tersedia': return el('div', { class: 'hint-box' }, 'Atur serah terima langsung. Kontak WhatsApp ' + siapa + ': ', waLink(no));
+      case 'belum_diisi': return el('div', { class: 'hint-box' }, 'Klaim diterima, tetapi ' + siapa + ' belum mengisi nomor WhatsApp. Coba lagi nanti.');
+      case 'diarsipkan': return el('div', { class: 'hint-box hint-muted' }, 'Serah terima selesai dan laporan sudah diarsipkan, jadi kontak tidak ditampilkan lagi.');
+      case 'disembunyikan': return el('div', { class: 'hint-box hint-muted' }, 'Laporan ini sedang disembunyikan admin, jadi kontak tidak ditampilkan.');
+      default: return null;
+    }
+  }
+
   function renderHeader(user) {
     const host = $('#site-header'); if (!host) return;
     const page = location.pathname.split('/').pop();
@@ -84,11 +101,13 @@
       el('div', { class: 'nav-actions' }, ...(user ? [userMenu(user, page)] : [el('a', { class: 'btn', href: 'login.html' + (page === 'login.html' ? '' : '?next=' + encodeURIComponent(hereUrl())), text: 'Login' })])));
   }
 
-  /* Menu akun (dropdown). Tautan Klaim dan Panel Admin ditambahkan bersama halamannya. */
+  /* Menu akun (dropdown). Tautan Panel Admin ditambahkan bersama halamannya (Bagian C). */
   function userMenu(user, page) {
     const link = (href, text) => el('a', { href, text, 'aria-current': page === href ? 'page' : null });
     const menu = el('div', { class: 'menu', id: 'user-menu', hidden: true },
       user.role === 'admin' ? null : link('laporan-saya.html', 'Laporan Saya'),
+      user.role === 'admin' ? null : link('klaim-masuk.html', 'Klaim Masuk'),
+      user.role === 'admin' ? null : link('klaim-saya.html', 'Klaim Saya'),
       link('profil.html', 'Profil'),
       el('button', { type: 'button', class: 'menu-logout', text: 'Keluar', async onclick() {
         try { await LF.api.post('auth/logout.php'); } catch (e) { /* tetap keluar di sisi FE */ }
@@ -103,13 +122,14 @@
     return wrap;
   }
 
-  /* Tab akun di halaman Laporan Saya dan Profil (admin tidak punya Laporan Saya, jadi disembunyikan). */
+  /* Tab akun di halaman Laporan Saya, Klaim, dan Profil (admin tidak punya Laporan Saya, jadi disembunyikan). */
   function accountTabs(user, active) {
     const host = $('#account-tabs'); if (!host) return;
     if (user.role === 'admin') { host.hidden = true; return; }
     const tab = (key, href, text) => el('a', { href, text, 'aria-current': key === active ? 'page' : null });
     host.className = 'account-tabs';
-    host.replaceChildren(tab('laporan-saya', 'laporan-saya.html', 'Laporan Saya'), tab('profil', 'profil.html', 'Profil'));
+    host.replaceChildren(tab('laporan-saya', 'laporan-saya.html', 'Laporan Saya'), tab('klaim-masuk', 'klaim-masuk.html', 'Klaim Masuk'),
+      tab('klaim-saya', 'klaim-saya.html', 'Klaim Saya'), tab('profil', 'profil.html', 'Profil'));
   }
 
   /* Dialog konfirmasi. Mengembalikan Promise<boolean>. */
@@ -212,7 +232,7 @@
 
   async function initPage() { const u = await LF.getUser(); renderHeader(u); return u; }
 
-  Object.assign(LF, { $, el, svg, ICON_CAMERA, ICON_LOCK, STATUS_LABEL, formatTanggal, fotoSrc, statusBadge, jenisBadge, media,
+  Object.assign(LF, { $, el, svg, ICON_CAMERA, ICON_LOCK, STATUS_LABEL, formatTanggal, fotoSrc, statusBadge, jenisBadge, klaimBadge, media,
     laporanCard, accountTabs, confirmBox, renderSkeleton, renderState, safeNext, hereUrl, goLogin, renderHeader, toast, clearErrors, showErrors,
-    validate, formData, setBusy, fillKategori, debounce, pwToggle, normalizeWa, waLocal, WA_MSG, initPage });
+    validate, formData, setBusy, fillKategori, debounce, pwToggle, normalizeWa, waLocal, WA_MSG, buktiSrc, waLink, kontakNote, initPage });
 })();
