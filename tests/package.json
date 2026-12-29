@@ -1,0 +1,8 @@
+{
+  "name": "lostfound-tests",
+  "private": true,
+  "description": "Skrip tes BE/FE/kontrak Lost & Found (hanya untuk pengembangan)",
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
+}
