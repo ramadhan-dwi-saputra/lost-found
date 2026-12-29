@@ -14,7 +14,7 @@
    - Pastikan `USE_MOCK` bernilai `false` di `frontend/assets/js/config.js`.
    - Buka `http://localhost/lostfound/frontend/`.
 2. **Tanpa backend (mock):** set `USE_MOCK = true` di `frontend/assets/js/config.js`, lalu buka `frontend/index.html` langsung di browser (atau pakai Live Server).
-   Akun uji: `adhan@mail.com` / `password123` · NPM `50423001` · admin `admin@lostfound.test` / `admin12345`. Nomor WhatsApp akun uji berupa nomor contoh (bukan nomor asli).
+   Akun uji: `adhan@mail.com` / `password123` · NPM `50423001` · admin `admin@lostfound.test` / `admin12345`. Nomor WhatsApp akun uji berupa nomor contoh (bukan nomor asli). Akun uji kedua: `rani@mail.com` / `password123` (di mode mock sudah ada riwayat klaim: Adhan dan Rani saling punya klaim diterima/ditolak; untuk mencoba Terima/Tolak, masuk sebagai Adhan, klaim barang milik Rani, lalu masuk sebagai Rani di Klaim Masuk).
 
 ## Struktur
 - `KESEPAKATAN-FE-BE.md` — kontrak API (baca dulu, kirim ke tim backend)
@@ -22,9 +22,10 @@
 - `frontend/assets/js/mock.js` — backend palsu mengikuti kontrak (hapus saat BE selesai)
 - `frontend/assets/js/ui.js` — helper bersama (navbar dan menu akun, kartu, dialog konfirmasi, validasi, toast)
 - `frontend/assets/js/pages/*.js` — logika per halaman
+- `tests/` — skrip tes BE/FE/kontrak (`bash tests/jalankan-semua.sh`; lihat `tests/README.md`)
 - `database/schema.sql` — skema + data uji; `database/migrations/` — perubahan skema untuk database lama
 
 ## Aturan FE
 - Nama field/`name` form = kolom di kontrak. Jangan ganti sendiri.
 - Data dari API ditampilkan lewat `LF.el()` / `textContent`, bukan `innerHTML`.
-- Flag `bisa_klaim`, `bisa_menemukan`, `bisa_diubah`, `is_pemilik`, `sudah_mengajukan_klaim`, `sisa_kesempatan_klaim` dari BE dipatuhi apa adanya.
+- Flag `bisa_klaim`, `bisa_menemukan`, `bisa_diubah`, `is_pemilik`, `sudah_mengajukan_klaim`, `sisa_kesempatan_klaim`, `bisa_diputuskan`, `kontak_status` dari BE dipatuhi apa adanya (FE tidak menebak alasan `no_wa_*` kosong).

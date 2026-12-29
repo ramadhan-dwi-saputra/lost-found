@@ -102,6 +102,7 @@ htdocs/lostfound/
 | `status` (laporan) | `aktif` (hilang) · `tersedia` (temuan) · `dalam_proses_klaim` · `dikembalikan` (temuan) · `ditemukan` (hilang) · `ditutup` |
 | `status_klaim` | `menunggu`, `diterima`, `ditolak` |
 | `status` (penyalahgunaan) | `menunggu`, `ditindaklanjuti`, `ditutup` |
+| `kontak_status` (klaim, dihitung BE) | `tersedia`, `belum_diisi`, `diarsipkan`, `disembunyikan`, `tidak_berlaku` (lihat 6.5) |
 
 Label tampilan di FE: `aktif`→"Aktif", `tersedia`→"Tersedia", `dalam_proses_klaim`→"Dalam Proses Klaim", `dikembalikan`→"Dikembalikan", `ditemukan`→"Ditemukan", `ditutup`→"Ditutup".
 
@@ -303,11 +304,11 @@ Data milik sendiri. **200** → `data: { "nama", "npm", "email", "no_wa", "role"
 
 Hanya `no_wa` yang bisa diubah (nama, NPM, email mengikuti data kampus). Butuh `X-CSRF-Token`. **200** → `data: { "no_wa": "6287712345678" }`. 422 bila tidak valid.
 
-**Privasi nomor WhatsApp:** nomor tidak pernah dikirim di endpoint publik (`list`, `detail`) maupun `auth/me.php`. Nomor pihak lawan baru ditampilkan setelah klaim `diterima` (endpoint klaim, Bagian B) dan berhenti ditampilkan setelah laporan diarsipkan.
+**Privasi nomor WhatsApp:** nomor tidak pernah dikirim di endpoint publik (`list`, `detail`) maupun `auth/me.php`. Nomor pihak lawan baru ditampilkan setelah klaim `diterima` (endpoint klaim, bagian 6.5–6.6) dan berhenti ditampilkan setelah laporan diarsipkan atau disembunyikan admin.
 
 ---
 
-## 6. Endpoint Fase 2 (garis besar, usulan; dirinci di branch fase 2 dan dibahas setelah fase 1 disepakati)
+## 6. Endpoint Fase 2 (6.1–6.8 sudah dirinci; Bagian C masih garis besar)
 
 ### 6.1 `GET laporan/saya.php` 🔐
 Semua laporan milik pengguna, **termasuk** yang diarsipkan atau disembunyikan. Urut `dibuat_pada DESC, id_laporan DESC`. Tanpa paginasi (maks 100).
@@ -333,13 +334,61 @@ Item = field item list (5.6) ditambah:
 
 **Error 6.2–6.4** (semuanya dalam satu transaksi, `SELECT ... FOR UPDATE`): laporan tidak ada → 404; bukan pemilik → 403 (404 bila laporan itu disembunyikan/diarsipkan dan peminta bukan admin); aksi tidak diizinkan oleh aturan 6.1 → 409 `LAPORAN_NOT_AVAILABLE`.
 
-### 6.5 Bagian B dan C (masih garis besar)
+### 6.5 `GET klaim/masuk.php` 🔐
+Klaim yang masuk pada laporan **temuan milik pengguna** (semua status, termasuk pada laporan yang sudah diarsipkan atau disembunyikan, sebagai riwayat). Urut: `menunggu` dahulu, lalu `dibuat_pada DESC, id_klaim DESC`. Tanpa paginasi (maks 100). Pengguna tanpa laporan temuan (termasuk admin) mendapat `data: []`.
+```json
+{ "id_klaim": 2, "id_laporan": 9, "nama_barang": "Charger Laptop", "nama_pengklaim": "Rani",
+  "deskripsi_klaim": "...", "bukti_url": "klaim/bukti.php?id_klaim=2", "status_klaim": "menunggu",
+  "alasan_penolakan": null, "dibuat_pada": "2026-12-12 08:30:00", "diputuskan_pada": null,
+  "bisa_diputuskan": true, "kontak_status": "tidak_berlaku", "no_wa_pengklaim": null }
+```
+- `bukti_url` = **URL endpoint** (bagian 6.8), relatif terhadap `API_BASE` (FE menambah prefix `../api/`); bukan path file di disk.
+- `bisa_diputuskan` (dihitung BE) = `status_klaim = menunggu` ∧ laporan tidak disembunyikan admin. Bila `menunggu` tetapi `false`, laporan sedang disembunyikan (6.7 akan menolak dengan 409); FE menampilkan penjelasan, bukan tombol.
+- **Aturan kontak WhatsApp** (berlaku juga untuk 6.6), dihitung BE dengan satu fungsi bersama. `kontak_status` memberi alasan kenapa nomor ada atau tidak, supaya FE tidak menebak dari `null`. Urutan pemeriksaan:
 
-- Kelola laporan (`saya`, `update`, `update_status`, `delete`) sudah dirinci di bagian 6.1–6.4.
-- `klaim/putuskan.php` → `id_klaim`, `keputusan` (`diterima`|`ditolak`), `alasan_penolakan` (wajib bila ditolak, 10–300). Ditolak → laporan kembali `tersedia`. Diterima → laporan tetap `dalam_proses_klaim` sampai penemu menandai `dikembalikan`.
-- `klaim/bukti.php` → BE cek hak akses lalu `readfile()` dengan `Content-Type` yang benar.
+| `kontak_status` | Kondisi | `no_wa_*` |
+|---|---|---|
+| `tidak_berlaku` | `status_klaim` bukan `diterima` | `null` |
+| `diarsipkan` | `diterima` ∧ laporan sudah diarsipkan (serah terima selesai) | `null` |
+| `disembunyikan` | `diterima` ∧ laporan disembunyikan admin | `null` |
+| `belum_diisi` | `diterima` ∧ pihak lawan belum mengisi `no_wa` (akun lama) | `null` |
+| `tersedia` | `diterima` ∧ selain di atas | nomor pihak lawan (`628…`) |
+
+- `no_wa_pengklaim` = nomor pengklaim (dilihat penemu). **Dilarang** mengirim NPM, email, atau `id_user` pengklaim.
+
+### 6.6 `GET klaim/saya.php` 🔐
+Klaim yang diajukan pengguna. Urut `dibuat_pada DESC, id_klaim DESC` (tanpa pengurutan khusus status). Tanpa paginasi (maks 100).
+```json
+{ "id_klaim": 2, "id_laporan": 9, "nama_barang": "Charger Laptop", "status_klaim": "ditolak",
+  "alasan_penolakan": "Ciri yang disebut tidak cocok.", "dibuat_pada": "2026-12-12 08:30:00",
+  "diputuskan_pada": "2026-12-12 10:05:00", "kontak_status": "tidak_berlaku", "no_wa_penemu": null }
+```
+`kontak_status` dan `no_wa_penemu` mengikuti aturan di 6.5 (`no_wa_penemu` = nomor pelapor temuan). Tidak mengirim identitas penemu selain itu.
+
+### 6.7 `POST klaim/putuskan.php` 🔐 penemu
+| Field | Aturan |
+|---|---|
+| `id_klaim` | wajib |
+| `keputusan` | `diterima` \| `ditolak`; nilai lain → 422 `errors.keputusan` |
+| `alasan_penolakan` | wajib bila `ditolak`, 10–300 karakter (→ 422 `errors.alasan_penolakan`); diabaikan bila `diterima` |
+
+- Klaim tidak ada → 404 · bukan pemilik laporan → 403 `FORBIDDEN` (404 bila laporan disembunyikan/diarsipkan dan peminta bukan admin; admin bukan pemilik tetap 403) · klaim sudah bukan `menunggu` → 409 `LAPORAN_NOT_AVAILABLE` · laporan sedang disembunyikan admin → 409 `LAPORAN_NOT_AVAILABLE` (konten yang dimoderasi dikunci sampai dipulihkan).
+- `ditolak` → `alasan_penolakan` disimpan, laporan kembali `tersedia`. `diterima` → laporan tetap `dalam_proses_klaim` sampai penemu menandai `dikembalikan` (6.3).
+- Mengisi `diputuskan_pada = NOW()`. **200** → `data: { "id_klaim": 2, "status_klaim": "ditolak" }`.
+- **Urutan kunci** (hindari deadlock dengan `klaim/create.php` dan `laporan/update_status.php`, yang mengunci laporan dulu): baca `id_laporan` dari klaim (SELECT biasa) → `SELECT ... FOR UPDATE` baris laporan → kunci dan cek ulang baris klaim → ubah. Semua dalam satu transaksi.
+- **Keterbatasan yang diketahui:** keputusan `diterima` tidak bisa dibatalkan; satu-satunya kelanjutan adalah menandai `dikembalikan`. Bila salah terima, laporan tidak punya jalan keluar selain dihapus admin atau diselesaikan. Sengaja tidak ditambah fiturnya di lingkup tugas ini.
+
+### 6.8 `GET klaim/bukti.php?id_klaim=` 🔐
+Menyajikan foto bukti klaim. Hanya penemu (pemilik laporan), pengklaim, dan admin; selain itu 403 `FORBIDDEN`; klaim tidak ada atau berkas tidak ada → 404. Berhak mengakses sepanjang klaim ada, apa pun status klaim atau laporannya (diarsipkan/disembunyikan).
+- Respons **bukan JSON** pada sukses: isi gambar dengan `Content-Type` dari MIME asli berkas (`finfo`, bukan ekstensi), `X-Content-Type-Options: nosniff`, `Cache-Control: private`.
+- BE memvalidasi `bukti_url` dari database terhadap pola `^uploads/klaim/[a-f0-9]+\.(jpg|png|webp)$` sebelum membaca berkas. `uploads/klaim/` tetap tertutup `.htaccess`.
+- Dipakai langsung sebagai `src` gambar, jadi cookie sesi harus ikut (satu origin).
+
+### 6.9 Bagian C (masih garis besar)
+
 - `penyalahgunaan/create.php` → `id_laporan_target` **atau** `id_user_target`, `alasan` (10–500).
 - `admin/penyalahgunaan_tangani.php` → `id_pelaporan`, `terbukti` (`ya`|`tidak`), bila ya: `yang_dilanggar` (`konten`|`akun`), `catatan_admin`. Konten → `is_disembunyikan=1`; akun → `status_akun='ditangguhkan'`; status penyalahgunaan `ditindaklanjuti`. Tidak terbukti → `ditutup`.
+- Bagian C juga menambah pemulihan moderasi dan dampak penangguhan akun. Aturan kontak 6.5 dan `bisa_diputuskan` akan menyesuaikan penangguhan akun lewat fungsi bersamanya.
 
 ---
 
