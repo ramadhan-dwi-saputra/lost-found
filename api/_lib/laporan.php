@@ -56,11 +56,34 @@ function baca_isi_laporan(PDO $pdo): array
     return [$data, $errors];
 }
 
-/** Boleh diubah/dihapus pemilik: tidak diarsipkan, tidak disembunyikan, belum ada proses klaim. */
+/** Kondisi SQL: pemilik laporan (alias $a) masih aktif. $a selalu literal dari kode. */
+function sql_pemilik_aktif(string $a): string
+{
+    return "EXISTS (SELECT 1 FROM `user` pa WHERE pa.id_user = $a.id_user AND pa.status_akun = 'aktif')";
+}
+
+/** Satu-satunya definisi "laporan tampil publik". */
+function sql_tampil_publik(string $a): string
+{
+    return "$a.is_disembunyikan = 0 AND $a.is_diarsipkan = 0 AND " . sql_pemilik_aktif($a);
+}
+
+/** Ada pelaporan penyalahgunaan yang belum ditangani pada laporan ini. */
+function laporan_sedang_dilaporkan(PDO $pdo, int $idLaporan): bool
+{
+    $stmt = $pdo->prepare(
+        "SELECT 1 FROM pelaporan_penyalahgunaan WHERE id_laporan_target = ? AND status = 'menunggu' LIMIT 1"
+    );
+    $stmt->execute([$idLaporan]);
+    return (bool) $stmt->fetchColumn();
+}
+
+/** Boleh diubah/dihapus pemilik: tidak diarsipkan/disembunyikan/dilaporkan, belum ada proses klaim. */
 function laporan_boleh_diubah(array $l): bool
 {
     return (int) $l['is_diarsipkan'] === 0
         && (int) $l['is_disembunyikan'] === 0
+        && !$l['sedang_dilaporkan']
         && in_array($l['status'], ['aktif', 'tersedia'], true);
 }
 
@@ -93,6 +116,7 @@ function kunci_laporan_milik(PDO $pdo, int $idLaporan, array $user): array
     $l = $stmt->fetch();
 
     if ($l && (int) $l['id_user'] === $user['id_user']) {
+        $l['sedang_dilaporkan'] = laporan_sedang_dilaporkan($pdo, $idLaporan);
         return $l;
     }
 

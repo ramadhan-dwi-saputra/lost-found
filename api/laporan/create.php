@@ -26,13 +26,12 @@ if ($terkaitRaw !== '') {
         $errors['id_laporan_terkait'] = 'Laporan hilang yang dituju tidak valid.';
     } else {
         $tStmt = $pdo->prepare(
-            'SELECT id_user, jenis_laporan, status, is_disembunyikan, is_diarsipkan
-             FROM laporan_barang WHERE id_laporan = ? LIMIT 1'
+            'SELECT t.id_user, t.jenis_laporan, t.status FROM laporan_barang t
+             WHERE t.id_laporan = ? AND ' . sql_tampil_publik('t') . ' LIMIT 1'
         );
         $tStmt->execute([(int) $terkaitRaw]);
         $t = $tStmt->fetch();
-        if (!$t || $t['jenis_laporan'] !== 'hilang' || $t['status'] !== 'aktif'
-            || (int) $t['is_disembunyikan'] === 1 || (int) $t['is_diarsipkan'] === 1) {
+        if (!$t || $t['jenis_laporan'] !== 'hilang' || $t['status'] !== 'aktif') {
             $errors['id_laporan_terkait'] = 'Laporan hilang yang dituju tidak ditemukan atau sudah tidak aktif.';
         } elseif ((int) $t['id_user'] === $user['id_user']) {
             $errors['id_laporan_terkait'] = 'Anda tidak dapat menautkan ke laporan hilang milik sendiri.';

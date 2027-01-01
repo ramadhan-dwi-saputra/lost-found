@@ -16,7 +16,7 @@ $stmt = $pdo->prepare(
             l.lokasi, l.tanggal_kejadian, l.status, l.foto_url, l.dibuat_pada,
             l.is_disembunyikan, l.is_diarsipkan, l.id_laporan_terkait,
             l.id_kategori, k.nama_kategori,
-            u.nama AS pelapor_nama
+            u.nama AS pelapor_nama, u.status_akun AS status_pemilik, u.role AS role_pemilik
      FROM laporan_barang l
      JOIN kategori k ON k.id_kategori = l.id_kategori
      JOIN `user` u ON u.id_user = l.id_user
@@ -35,8 +35,11 @@ $userId   = $user !== null ? $user['id_user'] : 0;
 $isAdmin  = $user !== null && $user['role'] === 'admin';
 $isPemilik = $user !== null && $userId === (int) $row['id_user'];
 
-// 404 bila disembunyikan/diarsipkan dan peminta bukan pemilik/admin
-if (((int) $row['is_disembunyikan'] === 1 || (int) $row['is_diarsipkan'] === 1) && !$isPemilik && !$isAdmin) {
+$tampilPublik = (int) $row['is_disembunyikan'] === 0 && (int) $row['is_diarsipkan'] === 0
+    && $row['status_pemilik'] === 'aktif';
+
+// 404 bila tidak tampil publik dan peminta bukan pemilik/admin
+if (!$tampilPublik && !$isPemilik && !$isAdmin) {
     json_error(404, 'NOT_FOUND', 'Laporan tidak ditemukan.');
 }
 
@@ -61,13 +64,25 @@ if ($user !== null && !$isPemilik && $row['jenis_laporan'] === 'temuan') {
 }
 
 $bisaKlaim = $user !== null
+    && $tampilPublik
     && !$isPemilik
     && $row['jenis_laporan'] === 'temuan'
     && $row['status'] === 'tersedia'
     && !$sudahKlaim
     && $sisaKlaim > 0;
 
-$tampilPublik = (int) $row['is_disembunyikan'] === 0 && (int) $row['is_diarsipkan'] === 0;
+$sedangDilaporkan = laporan_sedang_dilaporkan($pdo, $idLaporan);
+$row['sedang_dilaporkan'] = $sedangDilaporkan;
+
+$sudahMelaporkan = false;
+if ($user !== null) {
+    $pStmt = $pdo->prepare(
+        "SELECT 1 FROM pelaporan_penyalahgunaan
+         WHERE id_pelapor = ? AND id_laporan_target = ? AND status = 'menunggu' LIMIT 1"
+    );
+    $pStmt->execute([$userId, $idLaporan]);
+    $sudahMelaporkan = (bool) $pStmt->fetchColumn();
+}
 
 // Tombol "Saya menemukan barang ini": login, bukan pemilik, laporan hilang yang masih aktif.
 $bisaMenemukan = $user !== null
@@ -80,8 +95,8 @@ $bisaMenemukan = $user !== null
 $laporanTerkait = null;
 if ($row['jenis_laporan'] === 'temuan' && $row['id_laporan_terkait'] !== null) {
     $tStmt = $pdo->prepare(
-        'SELECT id_laporan, nama_barang FROM laporan_barang
-         WHERE id_laporan = ? AND is_disembunyikan = 0 AND is_diarsipkan = 0 LIMIT 1'
+        'SELECT t.id_laporan, t.nama_barang FROM laporan_barang t
+         WHERE t.id_laporan = ? AND ' . sql_tampil_publik('t') . ' LIMIT 1'
     );
     $tStmt->execute([(int) $row['id_laporan_terkait']]);
     $t = $tStmt->fetch();
@@ -94,11 +109,11 @@ if ($row['jenis_laporan'] === 'temuan' && $row['id_laporan_terkait'] !== null) {
 $temuanTerkait = [];
 if ($row['jenis_laporan'] === 'hilang') {
     $lStmt = $pdo->prepare(
-        "SELECT id_laporan, nama_barang, lokasi, tanggal_kejadian, status, foto_url
-         FROM laporan_barang
-         WHERE id_laporan_terkait = ? AND jenis_laporan = 'temuan'
-           AND is_disembunyikan = 0 AND is_diarsipkan = 0
-         ORDER BY dibuat_pada DESC, id_laporan DESC
+        "SELECT t.id_laporan, t.nama_barang, t.lokasi, t.tanggal_kejadian, t.status, t.foto_url
+         FROM laporan_barang t
+         WHERE t.id_laporan_terkait = ? AND t.jenis_laporan = 'temuan'
+           AND " . sql_tampil_publik('t') . "
+         ORDER BY t.dibuat_pada DESC, t.id_laporan DESC
          LIMIT 20"
     );
     $lStmt->execute([$idLaporan]);
@@ -136,4 +151,7 @@ json_ok([
     'bisa_diubah'            => $isPemilik && laporan_boleh_diubah($row),
     'laporan_terkait'        => $laporanTerkait,
     'temuan_terkait'         => $temuanTerkait,
+    'bisa_dilaporkan'        => $user !== null && !$isPemilik && $row['role_pemilik'] !== 'admin'
+        && $tampilPublik && !$sudahMelaporkan,
+    'sudah_melaporkan'       => $sudahMelaporkan,
 ]);

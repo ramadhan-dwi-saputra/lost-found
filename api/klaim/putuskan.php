@@ -42,7 +42,7 @@ $pdo->beginTransaction();
 try {
     $laporan = kunci_laporan_milik($pdo, $idLaporan, $user);
 
-    $stmt = $pdo->prepare('SELECT id_laporan, status_klaim FROM klaim WHERE id_klaim = ? FOR UPDATE');
+    $stmt = $pdo->prepare('SELECT id_laporan, id_pengklaim, status_klaim FROM klaim WHERE id_klaim = ? FOR UPDATE');
     $stmt->execute([$idKlaim]);
     $klaim = $stmt->fetch();
     if (!$klaim || (int) $klaim['id_laporan'] !== $idLaporan) {
@@ -57,6 +57,14 @@ try {
     if ($klaim['status_klaim'] !== 'menunggu' || $laporan['status'] !== 'dalam_proses_klaim') {
         $pdo->rollBack();
         json_error(409, 'LAPORAN_NOT_AVAILABLE', 'Klaim ini sudah diputuskan atau tidak lagi dapat diputuskan.');
+    }
+    if ($keputusan === 'diterima') {
+        $aktif = $pdo->prepare('SELECT status_akun FROM `user` WHERE id_user = ?');
+        $aktif->execute([(int) $klaim['id_pengklaim']]);
+        if ($aktif->fetchColumn() !== 'aktif') {
+            $pdo->rollBack();
+            json_error(409, 'LAPORAN_NOT_AVAILABLE', 'Akun pengklaim ditangguhkan. Klaim ini hanya bisa ditolak.');
+        }
     }
 
     $pdo->prepare(

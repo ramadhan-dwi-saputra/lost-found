@@ -29,3 +29,4 @@ define('LOGIN_MAX_ATTEMPTS', 5);        // batas gagal login per NPM/email + IP
 define('LOGIN_WINDOW_MINUTES', 15);     // dalam rentang menit ini
 define('LAPORAN_MAX_PER_24H', 5);       // batas laporan baru per pengguna per 24 jam
 define('KLAIM_MAX_PER_LAPORAN', 3);   // batas klaim per pengguna pada satu laporan temuan
+define('PELAPORAN_MAX_PER_24H', 10);  // batas pelaporan penyalahgunaan per pengguna per 24 jam

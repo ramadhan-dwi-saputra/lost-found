@@ -1,8 +1,7 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/../_lib/db.php';
-require_once __DIR__ . '/../_lib/response.php';
+require_once __DIR__ . '/../_lib/laporan.php';
 
 require_method('GET');
 
@@ -21,7 +20,7 @@ if ($limit < 1) {
     $limit = 50;
 }
 
-$where  = ['l.is_disembunyikan = 0', 'l.is_diarsipkan = 0'];
+$where  = [sql_tampil_publik('l')];
 $params = [];
 
 if ($q !== '') {

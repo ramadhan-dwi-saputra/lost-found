@@ -7,7 +7,7 @@ require_method('GET');
 $user = require_auth();
 
 $stmt = db()->prepare(
-    'SELECT k.id_klaim, k.id_laporan, l.nama_barang, u.no_wa AS no_wa_lawan,
+    'SELECT k.id_klaim, k.id_laporan, l.nama_barang, u.no_wa AS no_wa_lawan, u.status_akun AS status_lawan,
             k.status_klaim, k.alasan_penolakan, k.dibuat_pada, k.diputuskan_pada,
             l.is_diarsipkan, l.is_disembunyikan
      FROM klaim k
@@ -24,7 +24,7 @@ foreach ($stmt->fetchAll() as $r) {
     [$kontakStatus, $noWa] = klaim_kontak(
         $r['status_klaim'],
         (int) $r['is_diarsipkan'] === 1,
-        (int) $r['is_disembunyikan'] === 1,
+        (int) $r['is_disembunyikan'] === 1 || $r['status_lawan'] !== 'aktif',
         $r['no_wa_lawan']
     );
     $data[] = [

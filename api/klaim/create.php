@@ -1,8 +1,7 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/../_lib/auth.php';
-require_once __DIR__ . '/../_lib/upload.php';
+require_once __DIR__ . '/../_lib/laporan.php';
 
 require_method('POST');
 $user = require_auth();
@@ -35,15 +34,16 @@ $pdo->beginTransaction();
 try {
     // Kunci baris laporan untuk mencegah race condition klaim ganda
     $stmt = $pdo->prepare(
-        'SELECT id_laporan, id_user, jenis_laporan, status, is_disembunyikan, is_diarsipkan
-         FROM laporan_barang
-         WHERE id_laporan = ?
+        'SELECT l.id_laporan, l.id_user, l.jenis_laporan, l.status,
+                (' . sql_tampil_publik('l') . ') AS tampil
+         FROM laporan_barang l
+         WHERE l.id_laporan = ?
          FOR UPDATE'
     );
     $stmt->execute([$idLaporan]);
     $laporan = $stmt->fetch();
 
-    if (!$laporan || (int) $laporan['is_disembunyikan'] === 1 || (int) $laporan['is_diarsipkan'] === 1) {
+    if (!$laporan || !(int) $laporan['tampil']) {
         $pdo->rollBack();
         json_error(404, 'NOT_FOUND', 'Laporan tidak ditemukan.');
     }

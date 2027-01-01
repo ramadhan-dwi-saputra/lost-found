@@ -91,6 +91,16 @@ function require_auth(): array
     return $user;
 }
 
+/** Hanya untuk admin: tamu 401, selain admin 403. */
+function require_admin(): array
+{
+    $user = require_auth();
+    if ($user['role'] !== 'admin') {
+        json_error(403, 'FORBIDDEN', 'Khusus admin.');
+    }
+    return $user;
+}
+
 /**
  * Menghapus sesi dan cookie PHPSESSID.
  */

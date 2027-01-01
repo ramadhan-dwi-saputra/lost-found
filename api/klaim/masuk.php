@@ -7,7 +7,7 @@ require_method('GET');
 $user = require_auth();
 
 $stmt = db()->prepare(
-    "SELECT k.id_klaim, k.id_laporan, l.nama_barang, u.nama AS nama_pengklaim, u.no_wa AS no_wa_lawan,
+    "SELECT k.id_klaim, k.id_laporan, l.nama_barang, u.nama AS nama_pengklaim, u.no_wa AS no_wa_lawan, u.status_akun AS status_lawan,
             k.deskripsi_klaim, k.status_klaim, k.alasan_penolakan, k.dibuat_pada, k.diputuskan_pada,
             l.is_diarsipkan, l.is_disembunyikan
      FROM klaim k
@@ -23,7 +23,8 @@ $data = [];
 foreach ($stmt->fetchAll() as $r) {
     $diarsip = (int) $r['is_diarsipkan'] === 1;
     $sembunyi = (int) $r['is_disembunyikan'] === 1;
-    [$kontakStatus, $noWa] = klaim_kontak($r['status_klaim'], $diarsip, $sembunyi, $r['no_wa_lawan']);
+    $lawanAktif = $r['status_lawan'] === 'aktif';
+    [$kontakStatus, $noWa] = klaim_kontak($r['status_klaim'], $diarsip, $sembunyi || !$lawanAktif, $r['no_wa_lawan']);
     $data[] = [
         'id_klaim'         => (int) $r['id_klaim'],
         'id_laporan'       => (int) $r['id_laporan'],
@@ -36,6 +37,7 @@ foreach ($stmt->fetchAll() as $r) {
         'dibuat_pada'      => $r['dibuat_pada'],
         'diputuskan_pada'  => $r['diputuskan_pada'],
         'bisa_diputuskan'  => klaim_bisa_diputuskan($r['status_klaim'], $sembunyi),
+        'bisa_diterima'    => klaim_bisa_diterima($r['status_klaim'], $sembunyi, $lawanAktif),
         'kontak_status'    => $kontakStatus,
         'no_wa_pengklaim'  => $noWa,
     ];

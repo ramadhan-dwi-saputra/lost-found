@@ -88,7 +88,7 @@ const FORBIDDEN_KEYS = ['npm', 'email', 'id_user', 'id_pengklaim', 'password'];
   let m = await masuk(P);
   ok(m.length === 1, 'masuk: 1 klaim', JSON.stringify(m));
   const it = m[0];
-  ok(Object.keys(it).sort().join() === ['alasan_penolakan', 'bisa_diputuskan', 'bukti_url', 'dibuat_pada', 'deskripsi_klaim', 'diputuskan_pada', 'id_klaim', 'id_laporan', 'kontak_status', 'nama_barang', 'nama_pengklaim', 'no_wa_pengklaim', 'status_klaim'].sort().join(), 'masuk: kunci item sesuai kontrak', Object.keys(it).join());
+  ok(Object.keys(it).sort().join() === ['alasan_penolakan', 'bisa_diputuskan', 'bisa_diterima', 'bukti_url', 'dibuat_pada', 'deskripsi_klaim', 'diputuskan_pada', 'id_klaim', 'id_laporan', 'kontak_status', 'nama_barang', 'nama_pengklaim', 'no_wa_pengklaim', 'status_klaim'].sort().join(), 'masuk: kunci item sesuai kontrak', Object.keys(it).join());
   ok(it.id_klaim === K1 && it.id_laporan === T1 && it.nama_barang === 'Temuan Satu' && it.nama_pengklaim === 'Pengklaim Q', 'masuk: nilai dasar');
   ok(it.bukti_url === 'klaim/bukti.php?id_klaim=' + K1, 'masuk: bukti_url = URL endpoint', it.bukti_url);
   ok(it.status_klaim === 'menunggu' && it.bisa_diputuskan === true && it.kontak_status === 'tidak_berlaku' && it.no_wa_pengklaim === null && it.alasan_penolakan === null && it.diputuskan_pada === null && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(it.dibuat_pada), 'masuk: klaim menunggu', JSON.stringify(it));

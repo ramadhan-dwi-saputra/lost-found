@@ -14,7 +14,9 @@ $stmt = db()->prepare(
               WHERE c.id_laporan = l.id_laporan AND c.status_klaim = 'menunggu') AS klaim_menunggu,
             (SELECT COUNT(*) FROM laporan_barang t
               WHERE t.id_laporan_terkait = l.id_laporan AND t.jenis_laporan = 'temuan'
-                AND t.is_disembunyikan = 0 AND t.is_diarsipkan = 0) AS temuan_terkait
+                AND " . sql_tampil_publik('t') . ") AS temuan_terkait,
+            EXISTS (SELECT 1 FROM pelaporan_penyalahgunaan p
+              WHERE p.id_laporan_target = l.id_laporan AND p.status = 'menunggu') AS sedang_dilaporkan
      FROM laporan_barang l
      JOIN kategori k ON k.id_kategori = l.id_kategori
      WHERE l.id_user = ?
@@ -42,6 +44,7 @@ $data = array_map(static function (array $r): array {
         'jumlah_temuan_terkait' => $r['jenis_laporan'] === 'hilang' ? (int) $r['temuan_terkait'] : 0,
         'bisa_diubah'           => $bisa,
         'bisa_dihapus'          => $bisa,
+        'sedang_dilaporkan'     => (bool) $r['sedang_dilaporkan'],
         'status_aksi'           => laporan_status_aksi($r, (int) $r['klaim_menunggu']),
     ];
 }, $stmt->fetchAll());

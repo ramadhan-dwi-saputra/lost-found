@@ -29,6 +29,12 @@ function klaim_kontak(string $statusKlaim, bool $diarsipkan, bool $disembunyikan
     return ['tersedia', $noWaLawan];
 }
 
+/** Klaim dari pengklaim yang ditangguhkan hanya boleh ditolak. */
+function klaim_bisa_diterima(string $statusKlaim, bool $disembunyikan, bool $pengklaimAktif): bool
+{
+    return klaim_bisa_diputuskan($statusKlaim, $disembunyikan) && $pengklaimAktif;
+}
+
 /** Klaim `menunggu` baru boleh diputuskan selama laporannya tidak disembunyikan admin. */
 function klaim_bisa_diputuskan(string $statusKlaim, bool $disembunyikan): bool
 {
