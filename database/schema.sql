@@ -101,7 +101,13 @@ CREATE TABLE IF NOT EXISTS `pelaporan_penyalahgunaan` (
   `catatan_admin` VARCHAR(500) NULL DEFAULT NULL,
   `dibuat_pada` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `ditangani_pada` DATETIME NULL DEFAULT NULL,
+  `tindakan` ENUM('konten', 'akun') NULL DEFAULT NULL,
+  `dipulihkan_pada` DATETIME NULL DEFAULT NULL,
+  -- Satu pelaporan 'menunggu' per (pelapor, laporan)
+  `aktif_key` TINYINT(1) GENERATED ALWAYS AS (IF(`status` = 'menunggu', 1, NULL)) VIRTUAL,
   PRIMARY KEY (`id_pelaporan`),
+  UNIQUE KEY `uq_pelaporan_menunggu` (`id_pelapor`, `id_laporan_target`, `aktif_key`),
+  KEY `idx_pelaporan_daftar` (`status`, `dibuat_pada`),
   CONSTRAINT `fk_penyalahgunaan_pelapor` FOREIGN KEY (`id_pelapor`) REFERENCES `user` (`id_user`) ON DELETE CASCADE,
   CONSTRAINT `fk_penyalahgunaan_admin` FOREIGN KEY (`id_admin`) REFERENCES `user` (`id_user`) ON DELETE SET NULL,
   CONSTRAINT `fk_penyalahgunaan_laporan_target` FOREIGN KEY (`id_laporan_target`) REFERENCES `laporan_barang` (`id_laporan`) ON DELETE SET NULL,
