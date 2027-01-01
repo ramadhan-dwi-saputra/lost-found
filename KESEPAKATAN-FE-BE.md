@@ -84,6 +84,8 @@ htdocs/lostfound/
 | 404 | `NOT_FOUND` | Data tidak ada, **atau** laporan disembunyikan/diarsipkan dan peminta bukan pemilik/admin |
 | 405 | `METHOD_NOT_ALLOWED` | Metode HTTP tidak sesuai endpoint (mis. GET ke endpoint POST) |
 | 409 | `LAPORAN_NOT_AVAILABLE` | Laporan sudah tidak bisa diklaim / diubah (status berubah) |
+| 409 | `DUPLICATE_REPORT` | Sudah ada pelaporan `menunggu` dari pengguna yang sama pada laporan itu |
+| 409 | `REPORT_NOT_AVAILABLE` | Pelaporan sudah ditangani/dipulihkan, atau targetnya sudah tidak ada |
 | 409 | `DUPLICATE_CLAIM` | User sudah punya klaim aktif pada laporan itu |
 | 413 | `FILE_TOO_LARGE` | File > 2 MB |
 | 422 | `VALIDATION_ERROR` | Validasi gagal (lihat `errors`) |
@@ -113,7 +115,7 @@ TEMUAN : tersedia ──(klaim diajukan)──▶ dalam_proses_klaim ──(klai
                                               │
                                               └──(penemu menandai serah terima)──▶ dikembalikan ──▶ [arsip otomatis]
 HILANG : aktif ──(pemilik menandai)──▶ ditemukan ──▶ [arsip otomatis]
-Moderasi admin : status apa pun ──▶ ditutup / is_disembunyikan = 1
+Moderasi admin : is_disembunyikan = 1 (status asli tidak diubah)
 ```
 - Arsip otomatis = `is_diarsipkan = 1` + `tanggal_arsip = NOW()`; data tidak dihapus.
 - Laporan berstatus `dalam_proses_klaim` **tidak boleh** diubah datanya atau dihapus (409).
@@ -150,6 +152,7 @@ Moderasi admin : status apa pun ──▶ ditutup / is_disembunyikan = 1
 | 2 | Daftar penyalahgunaan | GET | `admin/penyalahgunaan_list.php` | 🛡 |
 | 2 | Tangani penyalahgunaan (moderasi) | POST | `admin/penyalahgunaan_tangani.php` | 🛡 |
 | 2 | Arsip laporan | GET | `admin/arsip_list.php` | 🛡 |
+| 2 | Pulihkan moderasi | POST | `admin/penyalahgunaan_pulihkan.php` | 🛡 |
 
 ---
 
@@ -308,7 +311,7 @@ Hanya `no_wa` yang bisa diubah (nama, NPM, email mengikuti data kampus). Butuh `
 
 ---
 
-## 6. Endpoint Fase 2 (6.1–6.8 sudah dirinci; Bagian C masih garis besar)
+## 6. Endpoint Fase 2 
 
 ### 6.1 `GET laporan/saya.php` 🔐
 Semua laporan milik pengguna, **termasuk** yang diarsipkan atau disembunyikan. Urut `dibuat_pada DESC, id_laporan DESC`. Tanpa paginasi (maks 100).
@@ -318,7 +321,7 @@ Item = field item list (5.6) ditambah:
   "jumlah_klaim_menunggu": 1, "jumlah_temuan_terkait": 0,
   "bisa_diubah": false, "bisa_dihapus": false, "status_aksi": null }
 ```
-- `bisa_diubah` = `bisa_dihapus` = tidak diarsipkan ∧ tidak disembunyikan ∧ `status` `aktif`/`tersedia`.
+- `bisa_diubah` = `bisa_dihapus` = tidak diarsipkan ∧ tidak disembunyikan ∧ tidak ada pelaporan `menunggu` ∧ `status` `aktif`/`tersedia`.
 - `status_aksi`: `null` bila diarsipkan atau disembunyikan; `ditemukan` bila hilang ∧ `aktif`; `dikembalikan` bila temuan ∧ (`tersedia` ∨ (`dalam_proses_klaim` ∧ tidak ada klaim `menunggu`)); selain itu `null`.
 - `jumlah_temuan_terkait`: hanya untuk laporan hilang (temuan = 0); menghitung temuan bertaut yang tampil publik.
 
@@ -384,11 +387,51 @@ Menyajikan foto bukti klaim. Hanya penemu (pemilik laporan), pengklaim, dan admi
 - BE memvalidasi `bukti_url` dari database terhadap pola `^uploads/klaim/[a-f0-9]+\.(jpg|png|webp)$` sebelum membaca berkas. `uploads/klaim/` tetap tertutup `.htaccess`.
 - Dipakai langsung sebagai `src` gambar, jadi cookie sesi harus ikut (satu origin).
 
-### 6.9 Bagian C (masih garis besar)
+### 6.9 `POST penyalahgunaan/create.php` 🔐
+| Field | Aturan |
+|---|---|
+| `id_laporan_target` | wajib; laporan harus tampil publik (selain itu 404) |
+| `alasan` | 10–500 karakter (→ 422 `errors.alasan`) |
 
-- `penyalahgunaan/create.php` → `id_laporan_target` **atau** `id_user_target`, `alasan` (10–500).
-- `admin/penyalahgunaan_tangani.php` → `id_pelaporan`, `terbukti` (`ya`|`tidak`), bila ya: `yang_dilanggar` (`konten`|`akun`), `catatan_admin`. Konten → `is_disembunyikan=1`; akun → `status_akun='ditangguhkan'`; status penyalahgunaan `ditindaklanjuti`. Tidak terbukti → `ditutup`.
-- Bagian C juga menambah pemulihan moderasi dan dampak penangguhan akun. Aturan kontak 6.5 dan `bisa_diputuskan` akan menyesuaikan penangguhan akun lewat fungsi bersamanya.
+BE mengisi sendiri `id_pelapor` (sesi) dan `id_user_target` (pemilik laporan). Laporan sendiri atau milik admin → 403 `FORBIDDEN` · sudah punya pelaporan `menunggu` pada laporan yang sama → 409 `DUPLICATE_REPORT` · maks **10 pelaporan / pengguna / 24 jam** → 429 `RATE_LIMITED`. **201** → `data: { "id_pelaporan" }`.
+
+Selama ada pelaporan `menunggu`, pemilik **tidak bisa mengubah atau menghapus** laporan itu (6.2, 6.4 → 409; `bisa_diubah`/`bisa_dihapus` = `false`; `laporan/saya.php` mengirim `sedang_dilaporkan = true`). Menandai selesai (6.3) tetap boleh.
+
+`laporan/detail.php` menambah `bisa_dilaporkan` (login ∧ bukan pemilik ∧ pemilik bukan admin ∧ tampil publik ∧ belum punya pelaporan `menunggu`) dan `sudah_melaporkan`.
+
+### 6.10 `GET admin/penyalahgunaan_list.php` 🛡
+Query: `status` (`menunggu`|`ditindaklanjuti`|`ditutup`, kosong = semua; lainnya → 422), `page`, `limit` (default 20, maks 50). Berpaginasi. Urut: `menunggu` dahulu, lalu `dibuat_pada DESC, id_pelaporan DESC`.
+```json
+{ "id_pelaporan": 1, "status": "menunggu", "alasan": "...", "dibuat_pada": "...", "ditangani_pada": null,
+  "catatan_admin": null, "pelapor_nama": "Adhan", "id_laporan_target": 5, "nama_barang": "Jaket Denim",
+  "is_disembunyikan": false, "nama_user_target": "Rani", "status_akun_target": "aktif",
+  "tindakan": null, "dipulihkan_pada": null, "bisa_dipulihkan": false }
+```
+Bila laporan target sudah dihapus: `id_laporan_target`, `nama_barang` = `null`, `is_disembunyikan` = `false`. Tidak mengirim `id_user_target` atau data pribadi lain.
+
+### 6.11 `POST admin/penyalahgunaan_tangani.php` 🛡
+| Field | Aturan |
+|---|---|
+| `id_pelaporan` | wajib; tidak ada → 404; status bukan `menunggu` → 409 `REPORT_NOT_AVAILABLE` |
+| `terbukti` | `ya` \| `tidak` |
+| `yang_dilanggar` | wajib bila `ya`: `konten` \| `akun` |
+| `catatan_admin` | opsional, maks 300 |
+
+`konten` → `laporan_barang.is_disembunyikan = 1` · `akun` → `user.status_akun = 'ditangguhkan'` · keduanya mengisi `tindakan`, status `ditindaklanjuti`. `tidak` → `ditutup`. Selalu mengisi `id_admin`, `ditangani_pada`. Target sudah dihapus → 409 `REPORT_NOT_AVAILABLE` (hanya bisa ditutup untuk `konten`); target akun admin → 403. Kolom `status` laporan barang tidak diubah. **200** → `data: { "id_pelaporan", "status" }`.
+
+### 6.12 `GET admin/arsip_list.php` 🛡
+Query: `q` (nama barang), `page`, `limit` (default 12, maks 50). Item = item list ditambah `tanggal_arsip`, `pelapor_nama`. Urut `tanggal_arsip DESC, id_laporan DESC`. Semua arsip tampil, termasuk yang disembunyikan atau milik akun ditangguhkan.
+
+### 6.13 `POST admin/penyalahgunaan_pulihkan.php` 🛡
+`id_pelaporan`: harus `ditindaklanjuti` dan belum dipulihkan (selain itu 409 `REPORT_NOT_AVAILABLE`). `konten` → `is_disembunyikan = 0`; `akun` → `status_akun = 'aktif'`. Semua pelaporan `ditindaklanjuti` dengan target dan `tindakan` yang sama dan belum dipulihkan diisi `dipulihkan_pada`. **200** → `data: { "id_pelaporan", "jumlah_dipulihkan" }`.
+
+Urutan kunci 6.11/6.13: baris laporan → baris user → baris pelaporan.
+
+### 6.14 Dampak penangguhan akun
+- Akun ditangguhkan diperlakukan sebagai tamu; login → 403 `ACCOUNT_SUSPENDED`.
+- Laporannya tidak tampil publik (daftar, detail, temuan terkait, tautan temuan, klaim baru → 404). Data tidak diubah.
+- Nomor WhatsApp pemilik/pengklaim yang ditangguhkan tidak dikirim (`kontak_status = disembunyikan`).
+- Klaim `menunggu` dari pengklaim yang ditangguhkan: penemu hanya bisa **menolak**. `klaim/masuk.php` menambah `bisa_diterima`; menerima → 409 `LAPORAN_NOT_AVAILABLE`.
 
 ---
 
