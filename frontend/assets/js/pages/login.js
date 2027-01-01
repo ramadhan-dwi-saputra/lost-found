@@ -2,7 +2,7 @@
   const user = await LF.initPage();
   const params = new URLSearchParams(location.search);
   const next = LF.safeNext(params.get('next'));
-  if (user) return location.replace(next || 'index.html');
+  if (user) return location.replace(next || LF.homeFor(user));
 
   const form = LF.$('#login-form');
   const asAdmin = params.get('as') === 'admin';
@@ -31,8 +31,7 @@
         return LF.showErrors(form, {}, 'Akun ini bukan akun admin.');
       }
       LF.resetUser();
-      // TODO: arahkan admin ke dashboard admin (admin/index.html) setelah halamannya dibuat.
-      location.href = next || 'index.html';
+      location.href = next || LF.homeFor(data.user);
     } catch (err) {
       if (err.code === 'VALIDATION_ERROR') LF.showErrors(form, err.errors, err.message);
       else LF.showErrors(form, {}, err.message);

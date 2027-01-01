@@ -72,5 +72,28 @@ async function be(method, path, cookie, csrf, body) {
   let mv; try { await mock.handle('POST', 'klaim/putuskan.php', {}, { id_klaim: mk1.data.id_klaim, keputusan: 'mungkin' }); } catch (e) { mv = e; }
   console.log('  kode galat validasi: be=' + rv.code + ' mock=' + (mv?.code ?? '?') + ' field be=' + Object.keys(rv.errors || {}) + ' mock=' + Object.keys(mv?.errors || {}));
   if (rv.code !== mv?.code || Object.keys(rv.errors || {}).join() !== Object.keys(mv?.errors || {}).join()) bad++;
+  // ---- Penyalahgunaan dan admin (Bagian C)
+  const la = await be('POST', 'auth/login.php', null, null, { identifier: 'admin@lostfound.test', password: 'admin12345' });
+  const adm = [la.cookie, la.json.data.csrf_token];
+  const alasanP = 'Deskripsi menyesatkan pembaca.';
+  const bc = (await be('POST', 'penyalahgunaan/create.php', cookie, csrf, { id_laporan_target: 1, alasan: alasanP })).json;
+  sessionStorage.setItem('lf_mock_user', '1');
+  const mc = await mock.handle('POST', 'penyalahgunaan/create.php', {}, { id_laporan_target: 1, alasan: alasanP });
+  cmp('penyalahgunaan/create (data)', mc.data, bc.data);
+  sessionStorage.setItem('lf_mock_user', '2');
+  const bl = (await be('GET', 'admin/penyalahgunaan_list.php', adm[0])).json;
+  const ml = await mock.handle('GET', 'admin/penyalahgunaan_list.php', {}, {});
+  cmp('admin/list item', ml.data[0], bl.data[0]); cmp('admin/list meta', ml.meta, bl.meta);
+  const bt = (await be('POST', 'admin/penyalahgunaan_tangani.php', ...adm, { id_pelaporan: bc.data.id_pelaporan, terbukti: 'ya', yang_dilanggar: 'konten' })).json;
+  const mt = await mock.handle('POST', 'admin/penyalahgunaan_tangani.php', {}, { id_pelaporan: mc.data.id_pelaporan, terbukti: 'ya', yang_dilanggar: 'konten' });
+  cmp('admin/tangani (data)', mt.data, bt.data);
+  const bp = (await be('POST', 'admin/penyalahgunaan_pulihkan.php', ...adm, { id_pelaporan: bc.data.id_pelaporan })).json;
+  const mpl = await mock.handle('POST', 'admin/penyalahgunaan_pulihkan.php', {}, { id_pelaporan: mc.data.id_pelaporan });
+  cmp('admin/pulihkan (data)', mpl.data, bp.data);
+  sql("UPDATE laporan_barang SET is_diarsipkan=1, tanggal_arsip=NOW() WHERE id_laporan=4");
+  const ba = (await be('GET', 'admin/arsip_list.php', adm[0])).json;
+  const ma = await mock.handle('GET', 'admin/arsip_list.php', {}, {});
+  cmp('admin/arsip item', ma.data[0], ba.data[0]);
+
   console.log(bad ? 'ADA PERBEDAAN' : 'KONTRAK SELARAS'); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(2); });

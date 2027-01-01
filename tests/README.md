@@ -13,7 +13,7 @@ Pertama kali, skrip memasang php-cli, php-mysql, php-mbstring, mariadb-server (a
 `tests/package.json`). Butuh Node 22 dan akses root untuk apt.
 
 ## Berkas
-- `be-<fitur>.mjs`: tes BE terhadap PHP + MariaDB sungguhan. `be-dasar` (auth, profil, laporan, klaim create, tautan temuan, batas klaim, rentang tanggal), `be-kelola-laporan` (saya, ubah, ubah status, hapus).
+- `be-<fitur>.mjs`: tes BE terhadap PHP + MariaDB sungguhan. `be-dasar` (auth, profil, laporan, klaim create, tautan temuan, batas klaim, rentang tanggal), `be-kelola-laporan` (saya, ubah, ubah status, hapus), `be-klaim` (Bagian B), `be-penyalahgunaan` (Bagian C: moderasi, penangguhan, arsip).
 - `fe-<fitur>.js`: tes FE di jsdom lewat mock (`USE_MOCK: true` pada salinan sementara; `config.js` asli tidak disentuh).
 - `kontrak-mock-vs-be.mjs`: membandingkan bentuk respons mock dengan BE nyata. Tambahkan endpoint baru ke sini tiap fitur.
 - `tools/`: `env.sh` (menyalakan MariaDB), `serve.sh` (PHP built-in server :8081, 8 worker).

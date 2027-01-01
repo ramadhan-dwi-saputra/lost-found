@@ -1,7 +1,7 @@
 (async function () {
   const user = await LF.initPage();
   if (!user) return LF.goLogin();
-  if (user.role === 'admin') return location.replace('index.html'); // admin tidak punya laporan/klaim
+  if (user.role === 'admin') return location.replace(LF.homeFor(user)); // admin tidak punya laporan/klaim
   LF.accountTabs(user, 'klaim-masuk');
   const host = LF.$('#klaim-list'), dlg = LF.$('#reject-dialog'), form = LF.$('#reject-form');
   let semua = [];
@@ -30,7 +30,7 @@
     const actions = [LF.el('a', { class: 'btn', href: 'detail.html?id=' + encodeURIComponent(k.id_laporan), text: 'Lihat laporan' })];
     let note = null;
     if (k.status_klaim === 'menunggu' && k.bisa_diputuskan) {
-      actions.push(LF.el('button', { class: 'btn btn-primary', type: 'button', text: 'Terima', async onclick(e) {
+      if (k.bisa_diterima) actions.push(LF.el('button', { class: 'btn btn-primary', type: 'button', text: 'Terima', async onclick(e) {
         const tombol = e.currentTarget;
         const ya = await LF.confirmBox({ title: 'Terima klaim dari ' + k.nama_pengklaim + '?', ok: 'Ya, terima',
           text: 'Setelah diterima, nomor WhatsApp Anda dan pengklaim saling terlihat. Keputusan ini tidak dapat dibatalkan; setelah barang diserahkan, tandai laporan sebagai dikembalikan di Laporan Saya.' });
@@ -39,6 +39,7 @@
         const berhasil = await putuskan({ id_klaim: k.id_klaim, keputusan: 'diterima' });
         if (berhasil) { LF.toast('Klaim diterima.', 'ok'); load(); } else if (tombol.isConnected) LF.setBusy(tombol, false);
       } }));
+      else note = LF.el('p', { class: 'lock-note', text: 'Akun pengklaim sedang ditangguhkan, sehingga klaim ini hanya bisa ditolak.' });
       actions.push(LF.el('button', { class: 'btn btn-danger', type: 'button', text: 'Tolak', onclick() {
         form.reset(); LF.clearErrors(form); form.elements.id_klaim.value = k.id_klaim;
         dlg.showModal(); form.elements.alasan_penolakan.focus();

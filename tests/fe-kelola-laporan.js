@@ -27,7 +27,7 @@ const btnOf = (root, text) => [...root.querySelectorAll('button, a.btn')].find((
   ok(!menu.hidden && toggle.getAttribute('aria-expanded') === 'true', 'klik membuka menu');
   const labels = [...menu.querySelectorAll('a, button')].map(t);
   ok(JSON.stringify(labels) === JSON.stringify(['Laporan Saya', 'Klaim Masuk', 'Klaim Saya', 'Profil', 'Keluar']), 'isi menu: Laporan Saya, Klaim Masuk, Klaim Saya, Profil, Keluar', JSON.stringify(labels));
-  ok(!menu.querySelector('a[href*="admin"]'), 'belum ada tautan Panel Admin (menyusul di Bagian C)');
+  ok(!menu.querySelector('a[href*="admin"]'), 'mahasiswa tidak punya tautan Panel Admin');
   ok(['laporan-saya.html', 'klaim-masuk.html', 'klaim-saya.html', 'profil.html'].every((h) => menu.querySelector('a[href="' + h + '"]')), 'tautan menuju halaman akun yang benar');
   menu.dispatchEvent(new r.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(30);
   ok(menu.hidden && toggle.getAttribute('aria-expanded') === 'false', 'Escape menutup menu');

@@ -37,6 +37,7 @@
   laporan[9].is_disembunyikan = true;
   laporan.push(mk(11, 'temuan', 'Kartu Parkir', 'Gerbang Utama', '2026-11-12', 'dikembalikan', 5, 1, 'Kartu parkir ditemukan di dekat portal dan sudah diserahkan ke pemiliknya.'));
   laporan[10].is_diarsipkan = true;
+  laporan[10].tanggal_arsip = '2026-11-13 15:00:00';
   // Riwayat klaim. Adhan: 3x ditolak di laporan 4, 1x di laporan 5, 1x diterima di laporan 3 (milik Rani).
   // Rani: 1x diterima di laporan 11 (milik Adhan, sudah diarsipkan).
   const BUKTI_MOCK = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="220"><rect width="320" height="220" fill="#ccfbf1"/><text x="160" y="116" font-family="sans-serif" font-size="18" text-anchor="middle" fill="#0f766e">Foto bukti (mock)</text></svg>');
@@ -55,13 +56,26 @@
     kl(6, 11, 3, 'diterima', '2026-11-13 09:00:00', '2026-11-13 15:00:00'),
   ];
   const MAX_KLAIM = 3;
+  users.forEach((x) => { x.status_akun = 'aktif'; });
+  const pelaporan = [
+    { id_pelaporan: 1, id_pelapor: 1, id_laporan_target: 5, id_user_target: 3, alasan: 'Foto dan deskripsi tidak sesuai dengan barang.',
+      status: 'menunggu', catatan_admin: null, dibuat_pada: '2026-12-11 10:00:00', ditangani_pada: null, tindakan: null, dipulihkan_pada: null },
+  ];
+  const aktif = (id) => { const u = users.find((x) => x.id_user === id); return !!u && u.status_akun === 'aktif'; };
+  const tampil = (l) => !l.is_disembunyikan && !l.is_diarsipkan && aktif(l.id_user);
+  const dilaporkan = (l) => pelaporan.some((p) => p.id_laporan_target === l.id_laporan && p.status === 'menunggu');
+  const needAdmin = () => { const u = needLogin(); if (u.role !== 'admin') fail(403, 'FORBIDDEN', 'Khusus admin.'); return u; };
+  const halaman = (rows, p, def) => {
+    const page = Math.max(1, Number(p.page) || 1), n = Number(p.limit), limit = n >= 1 ? Math.min(50, n) : def;
+    return [rows.slice((page - 1) * limit, page * limit), { page, limit, total: rows.length, total_pages: Math.max(1, Math.ceil(rows.length / limit)) }];
+  };
   let seqLaporan = laporan.length, seqKlaim = klaim.length, seqUser = users.length;
   // Aturan klaim (sama dengan KESEPAKATAN-FE-BE.md 6.5-6.8; kontak dihitung seperti BE)
   const now = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
   const kontakDari = (k, l, lawan) => {
     if (k.status_klaim !== 'diterima') return ['tidak_berlaku', null];
     if (l.is_diarsipkan) return ['diarsipkan', null];
-    if (l.is_disembunyikan) return ['disembunyikan', null];
+    if (l.is_disembunyikan || lawan.status_akun !== 'aktif') return ['disembunyikan', null];
     if (!lawan.no_wa) return ['belum_diisi', null];
     return ['tersedia', lawan.no_wa];
   };
@@ -85,7 +99,7 @@
   };
   const sessUser = () => {
     const id = Number(store.get('lf_mock_user'));
-    return users.find((u) => u.id_user === id) || null;
+    return users.find((u) => u.id_user === id && u.status_akun === 'aktif') || null;
   };
   const pub = (u) => ({ id_user: u.id_user, nama: u.nama, role: u.role });
   const needLogin = () => { const u = sessUser(); if (!u) fail(401, 'UNAUTHENTICATED', 'Silakan masuk terlebih dahulu.'); return u; };
@@ -95,7 +109,7 @@
     id_kategori: l.id_kategori, nama_kategori: kat(l.id_kategori).nama_kategori,
   });
   // Aturan kelola laporan (sama dengan KESEPAKATAN-FE-BE bagian 6.1)
-  const canEdit = (l) => !l.is_diarsipkan && !l.is_disembunyikan && ['aktif', 'tersedia'].includes(l.status);
+  const canEdit = (l) => !l.is_diarsipkan && !l.is_disembunyikan && !dilaporkan(l) && ['aktif', 'tersedia'].includes(l.status);
   const menunggu = (l) => klaim.filter((k) => k.id_laporan === l.id_laporan && k.status_klaim === 'menunggu').length;
   const statusAksi = (l) => {
     if (l.is_diarsipkan || l.is_disembunyikan) return null;
@@ -116,6 +130,7 @@
       const id = String(b.identifier || '').trim().toLowerCase();
       const u = users.find((x) => (x.email.toLowerCase() === id || x.npm === id) && x.password === b.password);
       if (!u) fail(401, 'INVALID_CREDENTIALS', 'NPM/email atau kata sandi salah.');
+      if (u.status_akun !== 'aktif') fail(403, 'ACCOUNT_SUSPENDED', 'Akun Anda sedang ditangguhkan. Hubungi admin.');
       store.set('lf_mock_user', u.id_user);
       return ok({ user: pub(u), csrf_token: 'mock-csrf' }, 'Berhasil masuk.');
     },
@@ -127,7 +142,7 @@
       const wa = waNorm(b.no_wa);
       if (!wa) errors.no_wa = WA_MSG;
       if (Object.keys(errors).length) fail(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', errors);
-      users.push({ id_user: ++seqUser, nama: b.nama, npm: b.npm, email: b.email, no_wa: wa, password: b.password, role: 'mahasiswa' });
+      users.push({ id_user: ++seqUser, nama: b.nama, npm: b.npm, email: b.email, no_wa: wa, password: b.password, role: 'mahasiswa', status_akun: 'aktif' });
       return ok({ id_user: seqUser }, 'Akun berhasil dibuat.');
     },
     'GET auth/profil.php': () => { const u = needLogin(); return ok({ nama: u.nama, npm: u.npm, email: u.email, no_wa: u.no_wa, role: u.role }); },
@@ -147,7 +162,7 @@
       if (sampai && !isDate(sampai)) errs.tanggal_sampai = 'Format tanggal akhir harus YYYY-MM-DD.';
       if (!Object.keys(errs).length && dari && sampai && dari > sampai) errs.tanggal_sampai = 'Tanggal akhir tidak boleh sebelum tanggal awal.';
       if (Object.keys(errs).length) fail(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', errs);
-      let rows = laporan.filter((l) => !l.is_disembunyikan && !l.is_diarsipkan &&
+      let rows = laporan.filter((l) => tampil(l) &&
         (!p.jenis || l.jenis_laporan === p.jenis) && (!p.id_kategori || l.id_kategori === Number(p.id_kategori)) &&
         (!q || l.nama_barang.toLowerCase().includes(q)) && (!lok || l.lokasi.toLowerCase().includes(lok)) &&
         (!dari || l.tanggal_kejadian >= dari) && (!sampai || l.tanggal_kejadian <= sampai));
@@ -161,18 +176,20 @@
       if (!l) fail(404, 'NOT_FOUND', 'Laporan tidak ditemukan.');
       const u = sessUser();
       const isPemilik = !!u && u.id_user === l.id_user;
-      if ((l.is_disembunyikan || l.is_diarsipkan) && !isPemilik && !(u && u.role === 'admin')) fail(404, 'NOT_FOUND', 'Laporan tidak ditemukan.');
+      if (!tampil(l) && !isPemilik && !(u && u.role === 'admin')) fail(404, 'NOT_FOUND', 'Laporan tidak ditemukan.');
       const sudah = !!u && klaim.some((k) => k.id_laporan === l.id_laporan && k.id_pengklaim === u.id_user && k.status_klaim === 'menunggu');
       const jumlah = u ? klaim.filter((k) => k.id_laporan === l.id_laporan && k.id_pengklaim === u.id_user).length : 0;
       const sisa = u && !isPemilik && l.jenis_laporan === 'temuan' ? Math.max(0, MAX_KLAIM - jumlah) : null;
-      const terkait = l.jenis_laporan === 'temuan' && l.id_laporan_terkait ? laporan.find((x) => x.id_laporan === l.id_laporan_terkait && !x.is_disembunyikan && !x.is_diarsipkan) : null;
+      const terkait = l.jenis_laporan === 'temuan' && l.id_laporan_terkait ? laporan.find((x) => x.id_laporan === l.id_laporan_terkait && tampil(x)) : null;
+      const sudahLapor = !!u && pelaporan.some((x) => x.id_pelapor === u.id_user && x.id_laporan_target === l.id_laporan && x.status === 'menunggu');
       return ok({ ...item(l), deskripsi: l.deskripsi, dibuat_pada: l.dibuat_pada, pelapor_nama: users.find((x) => x.id_user === l.id_user).nama,
         is_pemilik: isPemilik, sudah_mengajukan_klaim: sudah, sisa_kesempatan_klaim: sisa,
-        bisa_klaim: !!u && !isPemilik && l.jenis_laporan === 'temuan' && l.status === 'tersedia' && !sudah && sisa > 0,
-        bisa_menemukan: !!u && !isPemilik && l.jenis_laporan === 'hilang' && l.status === 'aktif',
+        bisa_klaim: !!u && tampil(l) && !isPemilik && l.jenis_laporan === 'temuan' && l.status === 'tersedia' && !sudah && sisa > 0,
+        bisa_menemukan: !!u && !isPemilik && l.jenis_laporan === 'hilang' && l.status === 'aktif' && tampil(l),
+        bisa_dilaporkan: !!u && !isPemilik && byId(l.id_user).role !== 'admin' && tampil(l) && !sudahLapor, sudah_melaporkan: sudahLapor,
         bisa_diubah: isPemilik && canEdit(l),
         laporan_terkait: terkait ? { id_laporan: terkait.id_laporan, nama_barang: terkait.nama_barang } : null,
-        temuan_terkait: l.jenis_laporan === 'hilang' ? laporan.filter((x) => x.id_laporan_terkait === l.id_laporan && !x.is_disembunyikan && !x.is_diarsipkan).map(item) : [] });
+        temuan_terkait: l.jenis_laporan === 'hilang' ? laporan.filter((x) => x.id_laporan_terkait === l.id_laporan && tampil(x)).map(item) : [] });
     },
     'POST laporan/create.php': (p, b) => {
       const u = needLogin(), e = {};
@@ -183,7 +200,7 @@
       if (b.id_laporan_terkait) {
         const t = laporan.find((x) => x.id_laporan === Number(b.id_laporan_terkait));
         if (b.jenis_laporan !== 'temuan') e.id_laporan_terkait = 'Hanya laporan temuan yang dapat ditautkan ke laporan hilang.';
-        else if (!t || t.jenis_laporan !== 'hilang' || t.status !== 'aktif') e.id_laporan_terkait = 'Laporan hilang yang dituju tidak ditemukan atau sudah tidak aktif.';
+        else if (!t || t.jenis_laporan !== 'hilang' || t.status !== 'aktif' || !tampil(t)) e.id_laporan_terkait = 'Laporan hilang yang dituju tidak ditemukan atau sudah tidak aktif.';
         else if (t.id_user === u.id_user) e.id_laporan_terkait = 'Anda tidak dapat menautkan ke laporan hilang milik sendiri.';
         else idTerkait = t.id_laporan;
       }
@@ -201,8 +218,8 @@
         .sort((a, b) => b.dibuat_pada.localeCompare(a.dibuat_pada) || b.id_laporan - a.id_laporan);
       return ok(rows.map((l) => ({ ...item(l), dibuat_pada: l.dibuat_pada, is_disembunyikan: l.is_disembunyikan, is_diarsipkan: l.is_diarsipkan,
         jumlah_klaim_menunggu: menunggu(l),
-        jumlah_temuan_terkait: l.jenis_laporan === 'hilang' ? laporan.filter((x) => x.id_laporan_terkait === l.id_laporan && !x.is_disembunyikan && !x.is_diarsipkan).length : 0,
-        bisa_diubah: canEdit(l), bisa_dihapus: canEdit(l), status_aksi: statusAksi(l) })));
+        jumlah_temuan_terkait: l.jenis_laporan === 'hilang' ? laporan.filter((x) => x.id_laporan_terkait === l.id_laporan && tampil(x)).length : 0,
+        bisa_diubah: canEdit(l), bisa_dihapus: canEdit(l), sedang_dilaporkan: dilaporkan(l), status_aksi: statusAksi(l) })));
     },
     // Catatan mock: perubahan hanya hidup selama halaman tidak dimuat ulang; foto baru tidak disimpan.
     'POST laporan/update.php': (p, b) => {
@@ -224,7 +241,7 @@
       if (!['dikembalikan', 'ditemukan'].includes(b.status)) fail(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', { status: 'Status harus dikembalikan atau ditemukan.' });
       const l = ownReport(b.id_laporan);
       if (statusAksi(l) !== b.status) fail(409, 'LAPORAN_NOT_AVAILABLE', 'Status laporan ini tidak dapat diubah ke pilihan tersebut.');
-      l.status = b.status; l.is_diarsipkan = true;
+      l.status = b.status; l.is_diarsipkan = true; l.tanggal_arsip = now();
       return ok({ id_laporan: l.id_laporan, status: l.status }, 'Status laporan diperbarui dan laporan diarsipkan.');
     },
     'POST laporan/delete.php': (p, b) => {
@@ -245,7 +262,8 @@
         return { id_klaim: k.id_klaim, id_laporan: l.id_laporan, nama_barang: l.nama_barang, nama_pengklaim: peng.nama,
           deskripsi_klaim: k.deskripsi_klaim, bukti_url: k.bukti_url, status_klaim: k.status_klaim, alasan_penolakan: k.alasan_penolakan,
           dibuat_pada: k.dibuat_pada, diputuskan_pada: k.diputuskan_pada,
-          bisa_diputuskan: k.status_klaim === 'menunggu' && !l.is_disembunyikan, kontak_status: ks, no_wa_pengklaim: wa };
+          bisa_diputuskan: k.status_klaim === 'menunggu' && !l.is_disembunyikan,
+          bisa_diterima: k.status_klaim === 'menunggu' && !l.is_disembunyikan && peng.status_akun === 'aktif', kontak_status: ks, no_wa_pengklaim: wa };
       }), 'Daftar klaim masuk.');
     },
     'GET klaim/saya.php': () => {
@@ -275,6 +293,7 @@
       }
       if (l.is_disembunyikan) fail(409, 'LAPORAN_NOT_AVAILABLE', 'Laporan ini sedang disembunyikan admin, klaim belum dapat diputuskan.');
       if (k.status_klaim !== 'menunggu' || l.status !== 'dalam_proses_klaim') fail(409, 'LAPORAN_NOT_AVAILABLE', 'Klaim ini sudah diputuskan atau tidak lagi dapat diputuskan.');
+      if (b.keputusan === 'diterima' && !aktif(k.id_pengklaim)) fail(409, 'LAPORAN_NOT_AVAILABLE', 'Akun pengklaim ditangguhkan. Klaim ini hanya bisa ditolak.');
       k.status_klaim = b.keputusan; k.diputuskan_pada = now();
       k.alasan_penolakan = b.keputusan === 'ditolak' ? alasan : null;
       if (b.keputusan === 'ditolak') l.status = 'tersedia';
@@ -283,7 +302,7 @@
     'POST klaim/create.php': (p, b) => {
       const u = needLogin();
       const l = laporan.find((x) => x.id_laporan === Number(b.id_laporan));
-      if (!l) fail(404, 'NOT_FOUND', 'Laporan tidak ditemukan.');
+      if (!l || !tampil(l)) fail(404, 'NOT_FOUND', 'Laporan tidak ditemukan.');
       if (l.id_user === u.id_user) fail(403, 'FORBIDDEN', 'Anda tidak dapat mengklaim laporan sendiri.');
       if (l.status !== 'tersedia') fail(409, 'LAPORAN_NOT_AVAILABLE', 'Laporan ini sedang dalam proses klaim atau sudah ditutup.');
       if (klaim.filter((k) => k.id_laporan === l.id_laporan && k.id_pengklaim === u.id_user).length >= MAX_KLAIM) fail(403, 'CLAIM_LIMIT_REACHED', 'Batas klaim tercapai: Anda sudah mengajukan klaim ' + MAX_KLAIM + ' kali pada laporan ini.');
@@ -292,6 +311,86 @@
         deskripsi_klaim: String(b.deskripsi_klaim || ''), bukti_url: BUKTI_MOCK, alasan_penolakan: null, dibuat_pada: now(), diputuskan_pada: null });
       l.status = 'dalam_proses_klaim';
       return ok({ id_klaim: seqKlaim, status_klaim: 'menunggu' }, 'Klaim berhasil diajukan.');
+    },
+    'POST penyalahgunaan/create.php': (p, b) => {
+      const u = needLogin(), alasan = String(b.alasan || '').trim(), id = Number(b.id_laporan_target), e = {};
+      if (!(id > 0)) e.id_laporan_target = 'Laporan tidak valid.';
+      if (alasan.length < 10 || alasan.length > 500) e.alasan = 'Alasan harus 10–500 karakter.';
+      if (Object.keys(e).length) fail(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', e);
+      const l = laporan.find((x) => x.id_laporan === id);
+      if (!l || !tampil(l)) fail(404, 'NOT_FOUND', 'Laporan tidak ditemukan.');
+      if (l.id_user === u.id_user) fail(403, 'FORBIDDEN', 'Anda tidak dapat melaporkan laporan sendiri.');
+      if (byId(l.id_user).role === 'admin') fail(403, 'FORBIDDEN', 'Laporan milik admin tidak dapat dilaporkan.');
+      if (pelaporan.some((x) => x.id_pelapor === u.id_user && x.id_laporan_target === id && x.status === 'menunggu')) fail(409, 'DUPLICATE_REPORT', 'Anda sudah melaporkan laporan ini dan masih menunggu admin.');
+      const n = pelaporan.length + 1;
+      pelaporan.push({ id_pelaporan: n, id_pelapor: u.id_user, id_laporan_target: id, id_user_target: l.id_user, alasan,
+        status: 'menunggu', catatan_admin: null, dibuat_pada: now(), ditangani_pada: null, tindakan: null, dipulihkan_pada: null });
+      return ok({ id_pelaporan: n }, 'Laporan penyalahgunaan terkirim.');
+    },
+    'GET admin/penyalahgunaan_list.php': (p) => {
+      needAdmin();
+      if (p.status && !['menunggu', 'ditindaklanjuti', 'ditutup'].includes(p.status)) fail(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', { status: 'Status tidak dikenal.' });
+      const rows = pelaporan.filter((x) => !p.status || x.status === p.status)
+        .sort((a, b) => (b.status === 'menunggu') - (a.status === 'menunggu') || b.dibuat_pada.localeCompare(a.dibuat_pada) || b.id_pelaporan - a.id_pelaporan);
+      const [bagian, meta] = halaman(rows, p, 20);
+      return ok(bagian.map((x) => {
+        const l = laporan.find((y) => y.id_laporan === x.id_laporan_target), t = byId(x.id_user_target);
+        return { id_pelaporan: x.id_pelaporan, status: x.status, alasan: x.alasan, dibuat_pada: x.dibuat_pada, ditangani_pada: x.ditangani_pada,
+          catatan_admin: x.catatan_admin, pelapor_nama: byId(x.id_pelapor).nama, id_laporan_target: l ? l.id_laporan : null,
+          nama_barang: l ? l.nama_barang : null, is_disembunyikan: !!l && l.is_disembunyikan, nama_user_target: t.nama, status_akun_target: t.status_akun,
+          tindakan: x.tindakan, dipulihkan_pada: x.dipulihkan_pada,
+          bisa_dipulihkan: x.status === 'ditindaklanjuti' && !x.dipulihkan_pada && (x.tindakan === 'akun' || !!l) };
+      }), 'OK', meta);
+    },
+    'POST admin/penyalahgunaan_tangani.php': (p, b) => {
+      needAdmin();
+      const e = {}, catatan = String(b.catatan_admin || '').trim();
+      if (!['ya', 'tidak'].includes(b.terbukti)) e.terbukti = 'Pilih terbukti atau tidak.';
+      else if (b.terbukti === 'ya' && !['konten', 'akun'].includes(b.yang_dilanggar)) e.yang_dilanggar = 'Pilih konten atau akun.';
+      if (catatan.length > 300) e.catatan_admin = 'Catatan maksimal 300 karakter.';
+      if (Object.keys(e).length) fail(422, 'VALIDATION_ERROR', 'Data yang dikirim tidak valid.', e);
+      const x = pelaporan.find((y) => y.id_pelaporan === Number(b.id_pelaporan));
+      if (!x) fail(404, 'NOT_FOUND', 'Pelaporan tidak ditemukan.');
+      if (x.status !== 'menunggu') fail(409, 'REPORT_NOT_AVAILABLE', 'Pelaporan ini sudah ditangani.');
+      if (b.terbukti === 'ya') {
+        if (b.yang_dilanggar === 'konten') {
+          const l = laporan.find((y) => y.id_laporan === x.id_laporan_target);
+          if (!l) fail(409, 'REPORT_NOT_AVAILABLE', 'Target pelaporan sudah dihapus.');
+          l.is_disembunyikan = true;
+        } else {
+          const t = byId(x.id_user_target);
+          if (t.role === 'admin') fail(403, 'FORBIDDEN', 'Akun admin tidak dapat ditangguhkan.');
+          t.status_akun = 'ditangguhkan';
+        }
+        x.tindakan = b.yang_dilanggar;
+      }
+      x.status = b.terbukti === 'ya' ? 'ditindaklanjuti' : 'ditutup';
+      x.catatan_admin = catatan || null; x.ditangani_pada = now();
+      return ok({ id_pelaporan: x.id_pelaporan, status: x.status }, 'Pelaporan ditangani.');
+    },
+    'POST admin/penyalahgunaan_pulihkan.php': (p, b) => {
+      needAdmin();
+      const x = pelaporan.find((y) => y.id_pelaporan === Number(b.id_pelaporan));
+      if (!x) fail(404, 'NOT_FOUND', 'Pelaporan tidak ditemukan.');
+      if (x.status !== 'ditindaklanjuti' || x.dipulihkan_pada) fail(409, 'REPORT_NOT_AVAILABLE', 'Pelaporan ini tidak bisa dipulihkan.');
+      const kolom = x.tindakan === 'akun' ? 'id_user_target' : 'id_laporan_target';
+      if (x.tindakan === 'akun') byId(x.id_user_target).status_akun = 'aktif';
+      else {
+        const l = laporan.find((y) => y.id_laporan === x.id_laporan_target);
+        if (!l) fail(409, 'REPORT_NOT_AVAILABLE', 'Pelaporan ini tidak bisa dipulihkan.');
+        l.is_disembunyikan = false;
+      }
+      const kena = pelaporan.filter((y) => y[kolom] === x[kolom] && y.tindakan === x.tindakan && y.status === 'ditindaklanjuti' && !y.dipulihkan_pada);
+      kena.forEach((y) => { y.dipulihkan_pada = now(); });
+      return ok({ id_pelaporan: x.id_pelaporan, jumlah_dipulihkan: kena.length }, 'Moderasi dipulihkan.');
+    },
+    'GET admin/arsip_list.php': (p) => {
+      needAdmin();
+      const q = String(p.q || '').toLowerCase();
+      const rows = laporan.filter((l) => l.is_diarsipkan && (!q || l.nama_barang.toLowerCase().includes(q)))
+        .sort((a, b) => String(b.tanggal_arsip).localeCompare(String(a.tanggal_arsip)) || b.id_laporan - a.id_laporan);
+      const [bagian, meta] = halaman(rows, p, 12);
+      return ok(bagian.map((l) => ({ ...item(l), tanggal_arsip: l.tanggal_arsip || null, pelapor_nama: byId(l.id_user).nama })), 'OK', meta);
     },
   };
 

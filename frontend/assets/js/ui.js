@@ -54,7 +54,17 @@
   const renderState = (host, title, text, retry) => host.replaceChildren(
     el('div', { class: 'state', role: 'status' }, el('strong', { text: title }), text, retry ? el('div', {}, el('br'), el('button', { class: 'btn', type: 'button', onclick: retry, text: 'Coba lagi' })) : null));
 
+  const badge = (text, jenis) => el('span', { class: 'badge' + (jenis ? ' badge-' + jenis : ''), text });
+  function renderPager(host, meta, go) {
+    if (!meta || meta.total_pages <= 1) return host.replaceChildren();
+    const btn = (label, n, off) => el('button', { class: 'btn', type: 'button', text: label, disabled: off, onclick: () => go(n) });
+    host.replaceChildren(btn('Sebelumnya', meta.page - 1, meta.page <= 1),
+      el('span', { text: 'Halaman ' + meta.page + ' dari ' + meta.total_pages }),
+      btn('Berikutnya', meta.page + 1, meta.page >= meta.total_pages));
+  }
+
   /* Navigasi & sesi */
+  const homeFor = (user) => (user && user.role === 'admin' ? 'admin.html' : 'index.html');
   const safeNext = (v) => (/^[a-z0-9-]+\.html(\?[A-Za-z0-9_=&%.-]*)?$/i.test(v || '') ? v : null);
   const hereUrl = () => location.pathname.split('/').pop() + location.search;
   const goLogin = () => { location.href = 'login.html?next=' + encodeURIComponent(hereUrl()); };
@@ -80,7 +90,7 @@
       case 'tersedia': return el('div', { class: 'hint-box' }, 'Atur serah terima langsung. Kontak WhatsApp ' + siapa + ': ', waLink(no));
       case 'belum_diisi': return el('div', { class: 'hint-box' }, 'Klaim diterima, tetapi ' + siapa + ' belum mengisi nomor WhatsApp. Coba lagi nanti.');
       case 'diarsipkan': return el('div', { class: 'hint-box hint-muted' }, 'Serah terima selesai dan laporan sudah diarsipkan, jadi kontak tidak ditampilkan lagi.');
-      case 'disembunyikan': return el('div', { class: 'hint-box hint-muted' }, 'Laporan ini sedang disembunyikan admin, jadi kontak tidak ditampilkan.');
+      case 'disembunyikan': return el('div', { class: 'hint-box hint-muted' }, 'Kontak tidak ditampilkan karena laporan sedang disembunyikan admin atau akun terkait ditangguhkan.');
       default: return null;
     }
   }
@@ -97,14 +107,16 @@
         onclick(e) { const open = host.classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', open); } }),
       el('nav', { class: 'nav-links', 'aria-label': 'Navigasi utama' },
         el('a', { href: 'laporan.html?jenis=hilang', 'aria-current': cur('hilang'), text: 'Barang Hilang' }),
-        el('a', { href: 'laporan.html?jenis=temuan', 'aria-current': cur('temuan'), text: 'Barang Temuan' })),
+        el('a', { href: 'laporan.html?jenis=temuan', 'aria-current': cur('temuan'), text: 'Barang Temuan' }),
+        user && user.role === 'admin' ? el('a', { href: 'admin.html', 'aria-current': page === 'admin.html' ? 'page' : null, text: 'Panel Admin' }) : null),
       el('div', { class: 'nav-actions' }, ...(user ? [userMenu(user, page)] : [el('a', { class: 'btn', href: 'login.html' + (page === 'login.html' ? '' : '?next=' + encodeURIComponent(hereUrl())), text: 'Login' })])));
   }
 
-  /* Menu akun (dropdown). Tautan Panel Admin ditambahkan bersama halamannya (Bagian C). */
+  /* Menu akun (dropdown). */
   function userMenu(user, page) {
     const link = (href, text) => el('a', { href, text, 'aria-current': page === href ? 'page' : null });
     const menu = el('div', { class: 'menu', id: 'user-menu', hidden: true },
+      user.role === 'admin' ? link('admin.html', 'Panel Admin') : null,
       user.role === 'admin' ? null : link('laporan-saya.html', 'Laporan Saya'),
       user.role === 'admin' ? null : link('klaim-masuk.html', 'Klaim Masuk'),
       user.role === 'admin' ? null : link('klaim-saya.html', 'Klaim Saya'),
@@ -168,11 +180,12 @@
     let unplaced = false;
     Object.entries(errors || {}).forEach(([name, msg]) => {
       const input = form.elements[name];
-      const slot = input && input.closest && input.closest('.field') && input.closest('.field').querySelector('.field-error');
+      const node = input && (input.closest ? input : input[0]); // grup radio = RadioNodeList
+      const slot = node && node.closest('.field') && node.closest('.field').querySelector('.field-error');
       if (!slot) { unplaced = true; return; }
       slot.textContent = msg; slot.id = slot.id || 'err-' + name;
-      (input.length ? input[0] : input).setAttribute('aria-invalid', 'true');
-      (input.length ? input[0] : input).setAttribute('aria-describedby', slot.id);
+      node.setAttribute('aria-invalid', 'true');
+      node.setAttribute('aria-describedby', slot.id);
     });
     const fe = form.querySelector('.form-error');
     if (fe && (fallback || unplaced)) { fe.textContent = fallback || 'Periksa kembali isian Anda.'; fe.hidden = false; }
@@ -234,5 +247,5 @@
 
   Object.assign(LF, { $, el, svg, ICON_CAMERA, ICON_LOCK, STATUS_LABEL, formatTanggal, fotoSrc, statusBadge, jenisBadge, klaimBadge, media,
     laporanCard, accountTabs, confirmBox, renderSkeleton, renderState, safeNext, hereUrl, goLogin, renderHeader, toast, clearErrors, showErrors,
-    validate, formData, setBusy, fillKategori, debounce, pwToggle, normalizeWa, waLocal, WA_MSG, buktiSrc, waLink, kontakNote, initPage });
+    validate, badge, renderPager, homeFor, formData, setBusy, fillKategori, debounce, pwToggle, normalizeWa, waLocal, WA_MSG, buktiSrc, waLink, kontakNote, initPage });
 })();

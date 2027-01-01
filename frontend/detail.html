@@ -35,6 +35,23 @@
     </div>
   </form>
 </dialog>
+<dialog id="report-dialog" aria-labelledby="report-title">
+  <form id="report-form" novalidate>
+    <h2 id="report-title">Laporkan Penyalahgunaan</h2>
+    <p class="field-hint" style="margin-bottom:20px">Jelaskan apa yang salah dengan laporan ini. Admin akan memeriksanya.</p>
+    <div class="form-error" role="alert" hidden></div>
+    <input type="hidden" name="id_laporan_target">
+    <div class="field">
+      <label for="alasan">Alasan</label>
+      <textarea class="textarea" id="alasan" name="alasan" maxlength="500" required></textarea>
+      <p class="field-error"></p>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn" type="button" id="report-cancel">Batal</button>
+      <button class="btn btn-primary" type="submit" id="report-submit">Kirim</button>
+    </div>
+  </form>
+</dialog>
 <script src="assets/js/config.js"></script>
 <script src="assets/js/api.js"></script>
 <script src="assets/js/mock.js"></script>

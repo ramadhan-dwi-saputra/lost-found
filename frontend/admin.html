@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="assets/css/style.css">
+<title>Panel Admin — Lost &amp; Found</title>
+</head>
+<body>
+<header id="site-header"></header>
+<main class="container" id="admin-root">
+  <div class="toolbar" style="margin-top:48px"><h1>Panel Admin</h1></div>
+  <nav class="tabs" aria-label="Panel admin">
+    <a href="#" id="tab-abuse" aria-current="page">Penyalahgunaan</a>
+    <a href="#" id="tab-arsip">Arsip Laporan</a>
+  </nav>
+  <section id="panel-abuse">
+    <div class="chips" role="group" aria-label="Status penanganan">
+      <button class="chip" type="button" data-status="menunggu">Menunggu</button>
+      <button class="chip" type="button" data-status="ditindaklanjuti">Ditindaklanjuti</button>
+      <button class="chip" type="button" data-status="ditutup">Ditutup</button>
+    </div>
+    <div class="list" id="abuse-list" aria-live="polite"></div>
+    <nav class="pager" id="abuse-pager" aria-label="Halaman"></nav>
+  </section>
+  <section id="panel-arsip" hidden>
+    <form class="search-row" id="arsip-search" role="search" style="max-width:480px;margin-bottom:20px">
+      <label class="sr-only" for="arsip-q">Cari arsip</label>
+      <input class="input" id="arsip-q" name="q" type="search" maxlength="100" placeholder="Cari nama barang">
+      <button class="btn btn-primary" type="submit">Cari</button>
+    </form>
+    <div class="list" id="arsip-list" aria-live="polite"></div>
+    <nav class="pager" id="arsip-pager" aria-label="Halaman"></nav>
+  </section>
+</main>
+<dialog id="handle-dialog" aria-labelledby="handle-title">
+  <form id="handle-form" novalidate>
+    <h2 id="handle-title">Tangani laporan</h2>
+    <div class="form-error" role="alert" hidden></div>
+    <input type="hidden" name="id_pelaporan">
+    <div class="field">
+      <span class="label" id="lbl-terbukti">Apakah pelanggaran terbukti?</span>
+      <div class="radio-row" role="radiogroup" aria-labelledby="lbl-terbukti">
+        <label><input type="radio" name="terbukti" value="ya"> Ya, terbukti</label>
+        <label><input type="radio" name="terbukti" value="tidak"> Tidak terbukti</label>
+      </div>
+      <p class="field-error"></p>
+    </div>
+    <div class="field" id="grp-dilanggar" hidden>
+      <span class="label" id="lbl-dilanggar">Yang dilanggar</span>
+      <div class="radio-row" role="radiogroup" aria-labelledby="lbl-dilanggar">
+        <label><input type="radio" name="yang_dilanggar" value="konten"> Konten (laporan disembunyikan)</label>
+        <label><input type="radio" name="yang_dilanggar" value="akun"> Akun (ditangguhkan)</label>
+      </div>
+      <p class="field-error"></p>
+    </div>
+    <div class="field">
+      <label for="catatan_admin">Catatan admin (opsional)</label>
+      <textarea class="textarea" id="catatan_admin" name="catatan_admin" maxlength="300" style="min-height:80px"></textarea>
+      <p class="field-error"></p>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn" type="button" id="handle-cancel">Batal</button>
+      <button class="btn btn-primary" type="submit" id="handle-submit">Simpan Penanganan</button>
+    </div>
+  </form>
+</dialog>
+<script src="assets/js/config.js"></script>
+<script src="assets/js/api.js"></script>
+<script src="assets/js/mock.js"></script>
+<script src="assets/js/ui.js"></script>
+<script src="assets/js/pages/admin.js"></script>
+</body>
+</html>

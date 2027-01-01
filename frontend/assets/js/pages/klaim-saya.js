@@ -1,7 +1,7 @@
 (async function () {
   const user = await LF.initPage();
   if (!user) return LF.goLogin();
-  if (user.role === 'admin') return location.replace('index.html'); // admin tidak mengajukan klaim
+  if (user.role === 'admin') return location.replace(LF.homeFor(user)); // admin tidak mengajukan klaim
   LF.accountTabs(user, 'klaim-saya');
   const host = LF.$('#klaim-list');
   const PESAN = {

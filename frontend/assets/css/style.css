@@ -226,3 +226,24 @@ a.badge:hover { background: var(--mint-200); }
 .filter-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 0 0 18px; padding: 10px 14px; border-radius: 10px; background: var(--mint-50); border: 1px solid var(--mint-200); }
 .filter-bar .btn { min-height: 36px; padding: 0 14px; }
 .bukti-fallback { padding: 8px; font-size: .75rem; text-align: center; color: var(--muted); }
+
+/* Panel Admin */
+.tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--line); margin: 0 0 24px; flex-wrap: wrap; }
+.tabs a { padding: 10px 18px; text-decoration: none; color: var(--muted); font-weight: 600; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.tabs a[aria-current="page"] { color: var(--teal-dark); border-bottom-color: var(--teal); }
+.toolbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+.toolbar h1 { margin: 0; font-size: 2.25rem; }
+.list { display: grid; gap: 16px; }
+.row { display: flex; gap: 24px; justify-content: space-between; align-items: flex-start; background: #fff; border-radius: 12px; box-shadow: var(--shadow); padding: 18px 22px; flex-wrap: wrap; }
+.row-main { flex: 1 1 320px; min-width: 0; }
+.row-main h3 { margin: 10px 0 4px; font-size: 1.125rem; }
+.row-main h3 a { color: var(--ink); text-decoration: none; }
+.row-main h3 a:hover { text-decoration: underline; }
+.row-main .card-meta { margin: 2px 0; }
+.row-main .badges { justify-content: flex-start; }
+.row-side { display: grid; gap: 10px; justify-items: end; }
+.row-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.row-actions .btn { min-height: 38px; padding: 0 14px; font-size: .9375rem; }
+.radio-row { display: flex; gap: 20px; flex-wrap: wrap; }
+.radio-row label { display: inline-flex; gap: 8px; align-items: center; font-weight: 500; margin: 0; }
+@media (max-width: 960px) { .row-side { justify-items: start; } .row-actions { justify-content: flex-start; } }

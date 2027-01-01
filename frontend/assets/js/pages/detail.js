@@ -40,6 +40,30 @@
     return LF.el('section', { class: 'related' }, LF.el('h2', { text: 'Barang temuan terkait' }),
       LF.el('div', { class: 'grid' }, ...list.map((t) => LF.laporanCard(Object.assign({ jenis_laporan: 'temuan' }, t)))));
   }
+  function reportBox(d) {
+    if (d.sudah_melaporkan) return LF.el('p', { class: 'field-hint', text: 'Anda sudah melaporkan laporan ini. Menunggu pemeriksaan admin.' });
+    if (!d.bisa_dilaporkan) return null;
+    return LF.el('button', { class: 'btn btn-ghost', type: 'button', id: 'report-open', text: 'Laporkan penyalahgunaan', onclick() {
+      reportForm.reset(); LF.clearErrors(reportForm); reportForm.elements.id_laporan_target.value = d.id_laporan;
+      reportDlg.showModal(); reportForm.elements.alasan.focus();
+    } });
+  }
+  const reportDlg = LF.$('#report-dialog'), reportForm = LF.$('#report-form');
+  LF.$('#report-cancel').addEventListener('click', () => reportDlg.close());
+  reportForm.addEventListener('submit', async (e) => {
+    e.preventDefault(); LF.clearErrors(reportForm);
+    const errors = LF.validate(reportForm, { alasan: { label: 'Alasan', required: true, min: 10, max: 500 } });
+    if (Object.keys(errors).length) return LF.showErrors(reportForm, errors);
+    const btn = LF.$('#report-submit'); LF.setBusy(btn, true, 'Mengirim…');
+    try {
+      await LF.api.post('penyalahgunaan/create.php', LF.formData(reportForm));
+      reportDlg.close(); LF.toast('Laporan terkirim ke admin.', 'ok'); load();
+    } catch (err) {
+      if (err.code === 'UNAUTHENTICATED') return LF.goLogin();
+      if (err.code === 'VALIDATION_ERROR') LF.showErrors(reportForm, err.errors, err.message);
+      else { reportDlg.close(); LF.toast(err.message, 'error'); load(); }
+    } finally { LF.setBusy(btn, false); }
+  });
   function render(d) {
     current = d;
     const temuan = d.jenis_laporan === 'temuan';
@@ -61,7 +85,7 @@
           LF.el('p', { class: 'detail-desc', text: d.deskripsi }),
           temuan ? LF.el('div', { class: 'note' }, LF.svg(LF.ICON_LOCK),
             LF.el('span', { text: 'Penemu menyimpan ciri khusus barang. Sebutkan ciri tersebut saat mengajukan klaim.' })) : null,
-          cta(d))),
+          cta(d), reportBox(d))),
       relatedSection(d) || '');
   }
   async function load() {

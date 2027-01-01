@@ -21,7 +21,7 @@
     if (!d.is_pemilik || !d.bisa_diubah) {
       host.replaceChildren(LF.el('div', { class: 'state', role: 'status' },
         LF.el('strong', { text: 'Laporan ini tidak dapat diubah' }),
-        d.is_pemilik ? 'Laporan yang sedang diproses klaim, diarsipkan, atau disembunyikan admin tidak dapat diubah.' : 'Hanya pemilik laporan yang dapat mengubahnya.',
+        d.is_pemilik ? 'Laporan yang sedang diproses klaim, diarsipkan, disembunyikan, atau sedang diperiksa admin tidak dapat diubah.' : 'Hanya pemilik laporan yang dapat mengubahnya.',
         LF.el('div', {}, LF.el('br'), LF.el('a', { class: 'btn', href: 'laporan-saya.html', text: 'Kembali ke Laporan Saya' }))));
       return false;
     }

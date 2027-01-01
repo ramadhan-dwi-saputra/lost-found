@@ -12,6 +12,7 @@
   /* Alasan tombol tidak tersedia, dijelaskan ke pemilik. */
   function lockNote(r) {
     if (r.is_disembunyikan) return ['lock-note', 'Laporan ini disembunyikan oleh admin, sehingga tidak tampil publik dan tidak dapat diubah, dihapus, atau ditandai selesai.'];
+    if (r.sedang_dilaporkan && !r.is_diarsipkan) return ['lock-note', 'Laporan ini sedang diperiksa admin, sehingga belum dapat diubah atau dihapus.'];
     if (r.is_diarsipkan) return ['lock-note lock-note-info', 'Laporan ini sudah selesai dan diarsipkan, jadi tidak dapat diubah atau dihapus.'];
     if (r.status === 'dalam_proses_klaim' && r.jumlah_klaim_menunggu > 0) return ['lock-note', 'Ada klaim yang menunggu keputusan Anda di Klaim Masuk. Laporan tidak dapat diubah atau dihapus selama proses klaim.'];
     if (r.status === 'dalam_proses_klaim') return ['lock-note lock-note-info', 'Klaim sudah diterima. Tandai sudah dikembalikan setelah barang diserahkan.'];
